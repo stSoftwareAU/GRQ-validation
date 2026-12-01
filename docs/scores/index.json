@@ -4186,8 +4186,8 @@
       "day": "01",
       "file": "2026/September/01.tsv",
       "date": "2026-09-01",
-      "performance_90_day": -10.105525426279478,
-      "performance_annualized": -36.06210063504808,
+      "performance_90_day": -9.883601556415185,
+      "performance_annualized": -34.44906921834503,
       "total_stocks": 100
     },
     {
@@ -4196,8 +4196,8 @@
       "day": "02",
       "file": "2026/September/02.tsv",
       "date": "2026-09-02",
-      "performance_90_day": -10.471369977777591,
-      "performance_annualized": -37.48591399165988,
+      "performance_90_day": -10.678089553497614,
+      "performance_annualized": -37.08778849466158,
       "total_stocks": 100
     },
     {
@@ -4206,8 +4206,8 @@
       "day": "03",
       "file": "2026/September/03.tsv",
       "date": "2026-09-03",
-      "performance_90_day": -13.371914676905185,
-      "performance_annualized": -46.03454614712006,
+      "performance_90_day": -13.124614625651338,
+      "performance_annualized": -44.231781629360825,
       "total_stocks": 100
     },
     {
@@ -4216,8 +4216,8 @@
       "day": "04",
       "file": "2026/September/04.tsv",
       "date": "2026-09-04",
-      "performance_90_day": -11.634365178549174,
-      "performance_annualized": -41.59786548156559,
+      "performance_90_day": -11.425212666389823,
+      "performance_annualized": -39.91122624312875,
       "total_stocks": 100
     },
     {
@@ -4226,8 +4226,8 @@
       "day": "05",
       "file": "2026/September/05.tsv",
       "date": "2026-09-05",
-      "performance_90_day": -10.6972224073523,
-      "performance_annualized": -39.217822371785616,
+      "performance_90_day": -10.244432359976932,
+      "performance_annualized": -36.8101404083393,
       "total_stocks": 100
     },
     {
@@ -4236,8 +4236,8 @@
       "day": "06",
       "file": "2026/September/06.tsv",
       "date": "2026-09-06",
-      "performance_90_day": -10.85146164575288,
-      "performance_annualized": -40.04914472303539,
+      "performance_90_day": -10.598520390687929,
+      "performance_annualized": -38.208983204630584,
       "total_stocks": 100
     },
     {
@@ -4246,8 +4246,8 @@
       "day": "07",
       "file": "2026/September/07.tsv",
       "date": "2026-09-07",
-      "performance_90_day": -10.613926668127412,
-      "performance_annualized": -39.70751798822633,
+      "performance_90_day": -10.389949489157692,
+      "performance_annualized": -37.93642068056254,
       "total_stocks": 100
     },
     {
@@ -4256,8 +4256,8 @@
       "day": "08",
       "file": "2026/September/08.tsv",
       "date": "2026-09-08",
-      "performance_90_day": -9.441508904433087,
-      "performance_annualized": -36.41498523406854,
+      "performance_90_day": -8.953825253663092,
+      "performance_annualized": -33.81997057580204,
       "total_stocks": 100
     },
     {
@@ -4266,8 +4266,8 @@
       "day": "09",
       "file": "2026/September/09.tsv",
       "date": "2026-09-09",
-      "performance_90_day": -4.249527974315368,
-      "performance_annualized": -18.18995868239671,
+      "performance_90_day": -4.124188077772549,
+      "performance_annualized": -17.105212478029397,
       "total_stocks": 100
     },
     {
@@ -4276,8 +4276,8 @@
       "day": "10",
       "file": "2026/September/10.tsv",
       "date": "2026-09-10",
-      "performance_90_day": -8.84783699922835,
-      "performance_annualized": -35.196100356909746,
+      "performance_90_day": -8.747783697655965,
+      "performance_annualized": -33.819921317992026,
       "total_stocks": 100
     },
     {
@@ -4286,8 +4286,8 @@
       "day": "11",
       "file": "2026/September/11.tsv",
       "date": "2026-09-11",
-      "performance_90_day": -10.392989607428609,
-      "performance_annualized": -40.579827201414595,
+      "performance_90_day": -10.253280569844357,
+      "performance_annualized": -38.976028899100136,
       "total_stocks": 100
     },
     {
@@ -4296,8 +4296,8 @@
       "day": "12",
       "file": "2026/September/12.tsv",
       "date": "2026-09-12",
-      "performance_90_day": -3.689099072533513,
-      "performance_annualized": -16.52710431101666,
+      "performance_90_day": -4.058494928467609,
+      "performance_annualized": -17.432590583615372,
       "total_stocks": 100
     },
     {
@@ -4306,8 +4306,8 @@
       "day": "13",
       "file": "2026/September/13.tsv",
       "date": "2026-09-13",
-      "performance_90_day": -4.318897990278289,
-      "performance_annualized": -19.346458611234485,
+      "performance_90_day": -4.540523630693271,
+      "performance_annualized": -19.55504552751871,
       "total_stocks": 100
     },
     {
@@ -4316,8 +4316,8 @@
       "day": "14",
       "file": "2026/September/14.tsv",
       "date": "2026-09-14",
-      "performance_90_day": -3.520424104374419,
-      "performance_annualized": -16.213121953975083,
+      "performance_90_day": -3.703896254849279,
+      "performance_annualized": -16.391999927981914,
       "total_stocks": 100
     },
     {
@@ -4326,8 +4326,8 @@
       "day": "15",
       "file": "2026/September/15.tsv",
       "date": "2026-09-15",
-      "performance_90_day": -3.3804539735891037,
-      "performance_annualized": -15.80742049987779,
+      "performance_90_day": -3.2801240771175113,
+      "performance_annualized": -14.8097789142987,
       "total_stocks": 100
     },
     {
@@ -4336,8 +4336,8 @@
       "day": "16",
       "file": "2026/September/16.tsv",
       "date": "2026-09-16",
-      "performance_90_day": -4.532457371691599,
-      "performance_annualized": -20.96674533226053,
+      "performance_90_day": -4.375156914332639,
+      "performance_annualized": -19.577145831064534,
       "total_stocks": 100
     },
     {
@@ -4346,8 +4346,8 @@
       "day": "17",
       "file": "2026/September/17.tsv",
       "date": "2026-09-17",
-      "performance_90_day": -5.011533856009305,
-      "performance_annualized": -23.24073576169162,
+      "performance_90_day": -4.919766341556006,
+      "performance_annualized": -22.04255959958311,
       "total_stocks": 100
     },
     {
@@ -4356,8 +4356,8 @@
       "day": "18",
       "file": "2026/September/18.tsv",
       "date": "2026-09-18",
-      "performance_90_day": -5.179691300333704,
-      "performance_annualized": -24.233954269821755,
+      "performance_90_day": -5.085100498783881,
+      "performance_annualized": -22.981627138760818,
       "total_stocks": 100
     },
     {
@@ -4366,8 +4366,8 @@
       "day": "19",
       "file": "2026/September/19.tsv",
       "date": "2026-09-19",
-      "performance_90_day": -5.281195463126615,
-      "performance_annualized": -24.964707495324635,
+      "performance_90_day": -5.442011748070228,
+      "performance_annualized": -24.71315202353408,
       "total_stocks": 100
     },
     {
@@ -4376,8 +4376,8 @@
       "day": "20",
       "file": "2026/September/20.tsv",
       "date": "2026-09-20",
-      "performance_90_day": -2.836403417446795,
-      "performance_annualized": -14.320347416293933,
+      "performance_90_day": -3.137849820773157,
+      "performance_annualized": -15.126590655558314,
       "total_stocks": 100
     },
     {
@@ -4386,8 +4386,8 @@
       "day": "21",
       "file": "2026/September/21.tsv",
       "date": "2026-09-21",
-      "performance_90_day": -5.740118042496487,
-      "performance_annualized": -27.549190726409012,
+      "performance_90_day": -6.038643217281255,
+      "performance_annualized": -27.747445933608223,
       "total_stocks": 100
     },
     {
@@ -4396,8 +4396,8 @@
       "day": "22",
       "file": "2026/September/22.tsv",
       "date": "2026-09-22",
-      "performance_90_day": -5.1425401424228685,
-      "performance_annualized": -25.33594973955342,
+      "performance_90_day": -5.302861582902811,
+      "performance_annualized": -25.05551848045057,
       "total_stocks": 100
     },
     {
@@ -4406,8 +4406,8 @@
       "day": "23",
       "file": "2026/September/23.tsv",
       "date": "2026-09-23",
-      "performance_90_day": -5.317457770972177,
-      "performance_annualized": -26.43772540934831,
+      "performance_90_day": -5.389021919260782,
+      "performance_annualized": -25.736709913036925,
       "total_stocks": 99
     },
     {
@@ -4416,8 +4416,8 @@
       "day": "24",
       "file": "2026/September/24.tsv",
       "date": "2026-09-24",
-      "performance_90_day": -1.853214309288398,
-      "performance_annualized": -10.125488990219068,
+      "performance_90_day": -2.1047429989918403,
+      "performance_annualized": -10.949326461901745,
       "total_stocks": 100
     },
     {
@@ -4426,8 +4426,8 @@
       "day": "25",
       "file": "2026/September/25.tsv",
       "date": "2026-09-25",
-      "performance_90_day": -3.8976935054971937,
-      "performance_annualized": -20.585973949274216,
+      "performance_90_day": -4.291656295963626,
+      "performance_annualized": -21.553338758122777,
       "total_stocks": 100
     },
     {
@@ -4436,8 +4436,8 @@
       "day": "26",
       "file": "2026/September/26.tsv",
       "date": "2026-09-26",
-      "performance_90_day": -4.733356508400532,
-      "performance_annualized": -24.848455071702503,
+      "performance_90_day": -5.0022062911053125,
+      "performance_annualized": -25.050779462900273,
       "total_stocks": 100
     },
     {
@@ -4446,8 +4446,8 @@
       "day": "27",
       "file": "2026/September/27.tsv",
       "date": "2026-09-27",
-      "performance_90_day": -3.0610222101139293,
-      "performance_annualized": -16.984991291443464,
+      "performance_90_day": -3.241543589640802,
+      "performance_annualized": -17.14355714426742,
       "total_stocks": 100
     },
     {
@@ -4456,8 +4456,8 @@
       "day": "28",
       "file": "2026/September/28.tsv",
       "date": "2026-09-28",
-      "performance_90_day": -3.7380191085318137,
-      "performance_annualized": -20.698562307045897,
+      "performance_90_day": -4.053252340374683,
+      "performance_annualized": -21.32834600954815,
       "total_stocks": 100
     },
     {
@@ -4466,8 +4466,8 @@
       "day": "29",
       "file": "2026/September/29.tsv",
       "date": "2026-09-29",
-      "performance_90_day": -4.900550551406402,
-      "performance_annualized": -26.733230611674745,
+      "performance_90_day": -5.035562975653771,
+      "performance_annualized": -26.242031986941537,
       "total_stocks": 99
     },
     {
@@ -4476,8 +4476,8 @@
       "day": "30",
       "file": "2026/September/30.tsv",
       "date": "2026-09-30",
-      "performance_90_day": 0.214359357107403,
-      "performance_annualized": 1.3575975990213207,
+      "performance_90_day": -0.6808254768999124,
+      "performance_annualized": -4.007989861433481,
       "total_stocks": 100
     },
     {
@@ -4486,8 +4486,8 @@
       "day": "01",
       "file": "2026/October/01.tsv",
       "date": "2026-10-01",
-      "performance_90_day": 1.7886117101902683,
-      "performance_annualized": 12.030327622110825,
+      "performance_90_day": 1.034297463938627,
+      "performance_annualized": 6.464293901567775,
       "total_stocks": 99
     },
     {
@@ -4496,8 +4496,8 @@
       "day": "02",
       "file": "2026/October/02.tsv",
       "date": "2026-10-02",
-      "performance_90_day": -0.7725341632103395,
-      "performance_annualized": -4.932478908234406,
+      "performance_90_day": -1.3926032147116465,
+      "performance_annualized": -8.315560009865298,
       "total_stocks": 98
     },
     {
@@ -4506,8 +4506,8 @@
       "day": "04",
       "file": "2026/October/04.tsv",
       "date": "2026-10-04",
-      "performance_90_day": -2.575083618329717,
-      "performance_annualized": -16.176571322736223,
+      "performance_90_day": -3.1903696433034763,
+      "performance_annualized": -18.760427984679573,
       "total_stocks": 99
     },
     {
@@ -4516,8 +4516,8 @@
       "day": "06",
       "file": "2026/October/06.tsv",
       "date": "2026-10-06",
-      "performance_90_day": -0.042502947594037575,
-      "performance_annualized": -0.29816041756051126,
+      "performance_90_day": -0.8209994137282194,
+      "performance_annualized": -5.32752371993489,
       "total_stocks": 99
     },
     {
@@ -4526,8 +4526,8 @@
       "day": "07",
       "file": "2026/October/07.tsv",
       "date": "2026-10-07",
-      "performance_90_day": 2.0792383187492227,
-      "performance_annualized": 15.879791482790706,
+      "performance_90_day": 1.4905764858418302,
+      "performance_annualized": 10.525592565749498,
       "total_stocks": 99
     },
     {
@@ -4536,8 +4536,8 @@
       "day": "08",
       "file": "2026/October/08.tsv",
       "date": "2026-10-08",
-      "performance_90_day": 1.1619150713395383,
-      "performance_annualized": 8.80516046861215,
+      "performance_90_day": 0.6455797797908513,
+      "performance_annualized": 4.534523229260445,
       "total_stocks": 99
     },
     {
@@ -4546,8 +4546,8 @@
       "day": "09",
       "file": "2026/October/09.tsv",
       "date": "2026-10-09",
-      "performance_90_day": 1.0005733523610494,
-      "performance_annualized": 7.703607489155928,
+      "performance_90_day": 0.32247690211475827,
+      "performance_annualized": 2.28721033580932,
       "total_stocks": 99
     },
     {
@@ -4556,8 +4556,8 @@
       "day": "10",
       "file": "2026/October/10.tsv",
       "date": "2026-10-10",
-      "performance_90_day": -0.09605494859053142,
-      "performance_annualized": -0.7286021218929961,
+      "performance_90_day": -0.6302394364472533,
+      "performance_annualized": -4.4269299107211335,
       "total_stocks": 100
     },
     {
@@ -4566,8 +4566,8 @@
       "day": "11",
       "file": "2026/October/11.tsv",
       "date": "2026-10-11",
-      "performance_90_day": -1.7181779932617331,
-      "performance_annualized": -12.60086220890816,
+      "performance_90_day": -2.4371728118807288,
+      "performance_annualized": -16.493097847945528,
       "total_stocks": 100
     },
     {
@@ -4576,8 +4576,8 @@
       "day": "12",
       "file": "2026/October/12.tsv",
       "date": "2026-10-12",
-      "performance_90_day": -1.030566621531706,
-      "performance_annualized": -7.896183229452481,
+      "performance_90_day": -1.7449964289590183,
+      "performance_annualized": -12.297670485022428,
       "total_stocks": 100
     },
     {
@@ -4586,8 +4586,8 @@
       "day": "13",
       "file": "2026/October/13.tsv",
       "date": "2026-10-13",
-      "performance_90_day": -2.1418243807871415,
-      "performance_annualized": -16.115848501112207,
+      "performance_90_day": -2.7033561310444076,
+      "performance_annualized": -18.8231576604716,
       "total_stocks": 100
     },
     {
@@ -4596,8 +4596,8 @@
       "day": "14",
       "file": "2026/October/14.tsv",
       "date": "2026-10-14",
-      "performance_90_day": -0.3935516500681422,
-      "performance_annualized": -3.2203763648648076,
+      "performance_90_day": -0.9132514306124844,
+      "performance_annualized": -6.881504113029468,
       "total_stocks": 100
     },
     {
@@ -4606,8 +4606,8 @@
       "day": "15",
       "file": "2026/October/15.tsv",
       "date": "2026-10-15",
-      "performance_90_day": -1.967779867202847,
-      "performance_annualized": -15.533343043051072,
+      "performance_90_day": -2.548028668391564,
+      "performance_annualized": -18.530480353076072,
       "total_stocks": 100
     },
     {
@@ -4616,8 +4616,8 @@
       "day": "16",
       "file": "2026/October/16.tsv",
       "date": "2026-10-16",
-      "performance_90_day": -0.5877735473868302,
-      "performance_annualized": -4.9974183110070625,
+      "performance_90_day": -0.9193378846401816,
+      "performance_annualized": -7.222377447800654,
       "total_stocks": 100
     },
     {
@@ -4626,8 +4626,8 @@
       "day": "17",
       "file": "2026/October/17.tsv",
       "date": "2026-10-17",
-      "performance_90_day": -2.6454608813046376,
-      "performance_annualized": -21.246325276707,
+      "performance_90_day": -2.6279316768199648,
+      "performance_annualized": -19.833608191051876,
       "total_stocks": 100
     },
     {
@@ -4636,8 +4636,8 @@
       "day": "18",
       "file": "2026/October/18.tsv",
       "date": "2026-10-18",
-      "performance_90_day": -1.2723082201944294,
-      "performance_annualized": -11.034634392583264,
+      "performance_90_day": -1.297849642180039,
+      "performance_annualized": -10.502849572767037,
       "total_stocks": 100
     },
     {
@@ -4646,8 +4646,8 @@
       "day": "19",
       "file": "2026/October/19.tsv",
       "date": "2026-10-19",
-      "performance_90_day": -0.29752848720623004,
-      "performance_annualized": -2.7520440543918445,
+      "performance_90_day": -0.4917930865322265,
+      "performance_annualized": -4.19678543998927,
       "total_stocks": 100
     },
     {
@@ -4656,8 +4656,8 @@
       "day": "20",
       "file": "2026/October/20.tsv",
       "date": "2026-10-20",
-      "performance_90_day": -2.4354938990664707,
-      "performance_annualized": -21.100371829082764,
+      "performance_90_day": -2.112822246096595,
+      "performance_annualized": -17.32379854954289,
       "total_stocks": 100
     },
     {
@@ -4666,8 +4666,8 @@
       "day": "21",
       "file": "2026/October/21.tsv",
       "date": "2026-10-21",
-      "performance_90_day": -3.860382780667202,
-      "performance_annualized": -32.20169285492113,
+      "performance_90_day": -3.5373307820946973,
+      "performance_annualized": -28.025172802296193,
       "total_stocks": 100
     },
     {
@@ -4676,8 +4676,8 @@
       "day": "22",
       "file": "2026/October/22.tsv",
       "date": "2026-10-22",
-      "performance_90_day": -3.9474472026246734,
-      "performance_annualized": -33.543367230700106,
+      "performance_90_day": -3.186812576936908,
+      "performance_annualized": -26.16345631520546,
       "total_stocks": 91
     },
     {
@@ -4686,8 +4686,8 @@
       "day": "23",
       "file": "2026/October/23.tsv",
       "date": "2026-10-23",
-      "performance_90_day": -2.96192205909288,
-      "performance_annualized": -26.931131636720384,
+      "performance_90_day": -2.7802961811635853,
+      "performance_annualized": -23.74010479149812,
       "total_stocks": 86
     },
     {
@@ -4696,8 +4696,8 @@
       "day": "24",
       "file": "2026/October/24.tsv",
       "date": "2026-10-24",
-      "performance_90_day": -6.104907042770471,
-      "performance_annualized": -49.17091524738208,
+      "performance_90_day": -5.481031725457947,
+      "performance_annualized": -42.676518524510065,
       "total_stocks": 100
     },
     {
@@ -4706,8 +4706,8 @@
       "day": "25",
       "file": "2026/October/25.tsv",
       "date": "2026-10-25",
-      "performance_90_day": -3.8315174540938393,
-      "performance_annualized": -35.106150175881865,
+      "performance_90_day": -3.4490637421178945,
+      "performance_annualized": -29.96068610207594,
       "total_stocks": 100
     },
     {
@@ -4716,8 +4716,8 @@
       "day": "26",
       "file": "2026/October/26.tsv",
       "date": "2026-10-26",
-      "performance_90_day": -3.890096675719688,
-      "performance_annualized": -36.42088512485569,
+      "performance_90_day": -3.499729648152549,
+      "performance_annualized": -31.04842989143051,
       "total_stocks": 100
     },
     {
@@ -4726,8 +4726,8 @@
       "day": "27",
       "file": "2026/October/27.tsv",
       "date": "2026-10-27",
-      "performance_90_day": -5.345043100388853,
-      "performance_annualized": -47.650211025473055,
+      "performance_90_day": -5.158772040285014,
+      "performance_annualized": -43.39058087174259,
       "total_stocks": 99
     },
     {
@@ -4736,8 +4736,8 @@
       "day": "28",
       "file": "2026/October/28.tsv",
       "date": "2026-10-28",
-      "performance_90_day": -7.975073926362747,
-      "performance_annualized": -63.646252590038976,
+      "performance_90_day": -7.647790260403797,
+      "performance_annualized": -58.54620084726187,
       "total_stocks": 98
     },
     {
@@ -4746,8 +4746,8 @@
       "day": "29",
       "file": "2026/October/29.tsv",
       "date": "2026-10-29",
-      "performance_90_day": -4.859324049867982,
-      "performance_annualized": -46.601823054722566,
+      "performance_90_day": -4.737676765337809,
+      "performance_annualized": -42.53480259123034,
       "total_stocks": 98
     },
     {
@@ -4756,8 +4756,8 @@
       "day": "30",
       "file": "2026/October/30.tsv",
       "date": "2026-10-30",
-      "performance_90_day": -3.8153821579132177,
-      "performance_annualized": -39.79689424753368,
+      "performance_90_day": -3.6341455298608953,
+      "performance_annualized": -35.34848324751641,
       "total_stocks": 99
     },
     {
@@ -4766,8 +4766,8 @@
       "day": "31",
       "file": "2026/October/31.tsv",
       "date": "2026-10-31",
-      "performance_90_day": -3.7488706966241785,
-      "performance_annualized": -40.36272289465669,
+      "performance_90_day": -3.020736508652357,
+      "performance_annualized": -31.16403853371228,
       "total_stocks": 98
     },
     {
@@ -4776,8 +4776,8 @@
       "day": "01",
       "file": "2026/November/01.tsv",
       "date": "2026-11-01",
-      "performance_90_day": -3.6740567974292926,
-      "performance_annualized": -40.895001646976844,
+      "performance_90_day": -3.5974213406555844,
+      "performance_annualized": -36.96245343910434,
       "total_stocks": 98
     }
   ]
