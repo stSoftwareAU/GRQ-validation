@@ -4556,7 +4556,7 @@
       "day": "10",
       "file": "2026/October/10.tsv",
       "date": "2026-10-10",
-      "performance_90_day": -0.08098655833757697,
+      "performance_90_day": -0.08098655833757724,
       "performance_annualized": -0.5365974169242227,
       "total_stocks": 100
     },
@@ -4626,8 +4626,8 @@
       "day": "17",
       "file": "2026/October/17.tsv",
       "date": "2026-10-17",
-      "performance_90_day": -1.9897428108793864,
-      "performance_annualized": -14.181328013649452,
+      "performance_90_day": -1.9887904299270056,
+      "performance_annualized": -14.174982249961952,
       "total_stocks": 100
     },
     {
@@ -4636,8 +4636,8 @@
       "day": "18",
       "file": "2026/October/18.tsv",
       "date": "2026-10-18",
-      "performance_90_day": -1.4017401883157967,
-      "performance_annualized": -10.390047689669524,
+      "performance_90_day": -1.4007878073634157,
+      "performance_annualized": -10.38332095548451,
       "total_stocks": 100
     },
     {
@@ -4646,8 +4646,8 @@
       "day": "19",
       "file": "2026/October/19.tsv",
       "date": "2026-10-19",
-      "performance_90_day": -0.8191426862625768,
-      "performance_annualized": -6.32225759448769,
+      "performance_90_day": -0.8181903053101958,
+      "performance_annualized": -6.315114833413926,
       "total_stocks": 100
     },
     {
@@ -4818,6 +4818,26 @@
       "date": "2026-11-05",
       "performance_90_day": -0.25279198019738974,
       "performance_annualized": -3.137624561877761,
+      "total_stocks": 98
+    },
+    {
+      "year": "2026",
+      "month": "November",
+      "day": "06",
+      "file": "2026/November/06.tsv",
+      "date": "2026-11-06",
+      "performance_90_day": -3.1381914954670096,
+      "performance_annualized": -34.02714683509364,
+      "total_stocks": 61
+    },
+    {
+      "year": "2026",
+      "month": "November",
+      "day": "07",
+      "file": "2026/November/07.tsv",
+      "date": "2026-11-07",
+      "performance_90_day": -4.858154005925494,
+      "performance_annualized": -49.01816609181458,
       "total_stocks": 98
     }
   ]
