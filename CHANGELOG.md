@@ -191,6 +191,12 @@ and this project adheres to
 
 ### Fixed
 
+- Updated the locked `serde_json` from 1.0.154 to 1.0.157, clearing RustSec
+  advisories RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659, and
+  `pin-project-lite` from the yanked 0.2.17 to 0.2.19. Only these two
+  `Cargo.lock` entries change; `Cargo.toml` and its feature flags are untouched
+  (Issue #917).
+
 - The Actionlint PR gate ended in `startup_failure` on every run because the
   organisation's Actions allow-list refuses the third-party
   `docker://rhysd/actionlint` step action; it now downloads the pinned
