@@ -4839,6 +4839,16 @@
       "performance_90_day": -4.858154005925494,
       "performance_annualized": -49.01816609181458,
       "total_stocks": 98
+    },
+    {
+      "year": "2026",
+      "month": "November",
+      "day": "08",
+      "file": "2026/November/08.tsv",
+      "date": "2026-11-08",
+      "performance_90_day": -5.828111666879636,
+      "performance_annualized": -56.982603649794584,
+      "total_stocks": 99
     }
   ]
 }
