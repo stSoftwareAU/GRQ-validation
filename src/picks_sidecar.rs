@@ -34,7 +34,7 @@ use crate::utils::{
     extract_symbol_from_ticker, is_market_data_csv_empty, read_market_data, write_atomically,
 };
 use anyhow::{anyhow, Result};
-use chrono::{Duration, NaiveDate};
+use jiff::{civil::Date, Span};
 use std::path::Path;
 
 /// Trailing weekday window used for dollar ADV — the `WEEKDAY_WINDOW` of
@@ -123,7 +123,7 @@ pub fn derive_picks_csv_output_path(score_file_path: &str) -> String {
 /// One upstream daily row inside the look-back window, borrowed from the
 /// market-data document so nothing is copied to compute a handful of summaries.
 struct WindowRow<'a> {
-    date: NaiveDate,
+    date: Date,
     high: &'a str,
     low: &'a str,
     close: &'a str,
@@ -157,14 +157,14 @@ impl PickDetails {
 }
 
 /// Collects the rows in `score_date - 365 days ..= score_date`, oldest first.
-fn window_rows(market_data: &MarketData, score_date: NaiveDate) -> Vec<WindowRow<'_>> {
-    let start = score_date - Duration::days(LOOKBACK_DAYS);
+fn window_rows(market_data: &MarketData, score_date: Date) -> Vec<WindowRow<'_>> {
+    let start = score_date - Span::new().days(LOOKBACK_DAYS);
 
     let mut rows: Vec<WindowRow<'_>> = market_data
         .time_series_daily
         .iter()
         .filter_map(|(raw_date, daily)| {
-            let date = NaiveDate::parse_from_str(raw_date, "%Y-%m-%d").ok()?;
+            let date = Date::strptime("%Y-%m-%d", raw_date).ok()?;
             (date >= start && date <= score_date).then_some(WindowRow {
                 date,
                 high: &daily.high,
@@ -272,8 +272,8 @@ pub fn create_picks_sidecar_csv(
     score_file_date: &str,
     output_path: &str,
 ) -> Result<()> {
-    let score_date = NaiveDate::parse_from_str(score_file_date, "%Y-%m-%d")?;
-    let start_date = score_date - Duration::days(LOOKBACK_DAYS);
+    let score_date = Date::strptime("%Y-%m-%d", score_file_date)?;
+    let start_date = score_date - Span::new().days(LOOKBACK_DAYS);
     let root_display = market_root.display();
 
     let mut writer = csv::Writer::from_writer(Vec::new());
@@ -297,7 +297,7 @@ pub fn create_picks_sidecar_csv(
         if rows.is_empty() {
             log::warn!(
                 "Skipping {ticker} ({symbol}): no market data between {start} and {score_file_date}",
-                start = start_date.format("%Y-%m-%d")
+                start = start_date.strftime("%Y-%m-%d")
             );
             continue;
         }

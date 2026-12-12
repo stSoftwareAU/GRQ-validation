@@ -2,9 +2,9 @@
 //! #882), and that `utils` still re-exports every moved item so existing call
 //! sites keep compiling during the transition.
 
-use chrono::NaiveDate;
 use grq_validation::models::DailyMarketPoint;
 use grq_validation::{data_roots, dividends, index, market_data, performance, splits, utils};
+use jiff::civil::Date;
 use std::collections::HashMap;
 use std::path::Path;
 
@@ -22,7 +22,7 @@ fn splits_module_computes_a_clean_two_for_one_split() {
     let mut series = HashMap::new();
     series.insert("2024-12-14".to_string(), point(110.0, 1.0));
     series.insert("2024-12-15".to_string(), point(55.0, 2.0));
-    let from = NaiveDate::from_ymd_opt(2024, 11, 15).unwrap();
+    let from = Date::new(2024, 11, 15).unwrap();
 
     let adjustment = splits::compute_split_adjustment(&series, from);
 
@@ -33,7 +33,7 @@ fn splits_module_computes_a_clean_two_for_one_split() {
 
 #[test]
 fn splits_module_treats_an_empty_series_as_no_split() {
-    let from = NaiveDate::from_ymd_opt(2024, 11, 15).unwrap();
+    let from = Date::new(2024, 11, 15).unwrap();
     assert_eq!(
         splits::compute_split_adjustment(&HashMap::new(), from),
         splits::SplitAdjustment::NONE

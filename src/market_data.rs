@@ -5,7 +5,7 @@
 use crate::data_roots::market_data_root;
 use crate::models::{DailyMarketPoint, MarketData, MarketDataCsv};
 use anyhow::{anyhow, Result};
-use chrono::{Duration, NaiveDate};
+use jiff::{civil::Date, Span};
 use std::collections::HashMap;
 use std::path::Path;
 
@@ -262,13 +262,13 @@ pub fn filter_market_data_by_date_range(
     start_date: &str,
     end_date: &str,
 ) -> Result<Vec<(String, f64)>> {
-    let start = NaiveDate::parse_from_str(start_date, "%Y-%m-%d")?;
-    let end = NaiveDate::parse_from_str(end_date, "%Y-%m-%d")?;
+    let start = Date::strptime("%Y-%m-%d", start_date)?;
+    let end = Date::strptime("%Y-%m-%d", end_date)?;
 
     let mut filtered_data = Vec::new();
 
     for (date_str, daily_data) in &market_data.time_series_daily {
-        if let Ok(date) = NaiveDate::parse_from_str(date_str, "%Y-%m-%d") {
+        if let Ok(date) = Date::strptime("%Y-%m-%d", date_str) {
             if date >= start && date <= end {
                 if let Some(close_price) =
                     parse_financial_value("close price", date_str, &daily_data.close)
@@ -334,9 +334,9 @@ pub fn create_market_data_csv(
     use std::fs::File;
 
     // Calculate date range: from score file date to 180 days after
-    let score_date = NaiveDate::parse_from_str(score_file_date, "%Y-%m-%d")?;
-    let end_date = score_date + Duration::days(180);
-    let end_date_str = end_date.format("%Y-%m-%d").to_string();
+    let score_date = Date::strptime("%Y-%m-%d", score_file_date)?;
+    let end_date = score_date + Span::new().days(180);
+    let end_date_str = end_date.to_string();
 
     println!("Reading market data from {score_file_date} to {end_date_str}");
 
@@ -430,9 +430,9 @@ pub fn create_market_data_long_csv(
     // a header-only CSV (issue #802).
     let root_display = market_root.display();
 
-    let score_date = NaiveDate::parse_from_str(score_file_date, "%Y-%m-%d")?;
-    let end_date = score_date + Duration::days(180);
-    let end_date_str = end_date.format("%Y-%m-%d").to_string();
+    let score_date = Date::strptime("%Y-%m-%d", score_file_date)?;
+    let end_date = score_date + Span::new().days(180);
+    let end_date_str = end_date.to_string();
 
     // Build the CSV in memory first so the destination file is only touched once
     // we know whether we actually have data. The previous implementation wrote
@@ -768,17 +768,17 @@ mod tests {
 
         // Check that all dates are within the range
         for (date_str, _price) in &filtered_data {
-            let date = NaiveDate::parse_from_str(date_str, "%Y-%m-%d").unwrap();
-            let start = NaiveDate::parse_from_str("2025-06-15", "%Y-%m-%d").unwrap();
-            let end = NaiveDate::parse_from_str("2025-06-20", "%Y-%m-%d").unwrap();
+            let date = Date::strptime("%Y-%m-%d", date_str).unwrap();
+            let start = Date::strptime("%Y-%m-%d", "2025-06-15").unwrap();
+            let end = Date::strptime("%Y-%m-%d", "2025-06-20").unwrap();
 
             assert!(date >= start && date <= end);
         }
 
         // Check that data is sorted by date
         for i in 1..filtered_data.len() {
-            let prev_date = NaiveDate::parse_from_str(&filtered_data[i - 1].0, "%Y-%m-%d").unwrap();
-            let curr_date = NaiveDate::parse_from_str(&filtered_data[i].0, "%Y-%m-%d").unwrap();
+            let prev_date = Date::strptime("%Y-%m-%d", &filtered_data[i - 1].0).unwrap();
+            let curr_date = Date::strptime("%Y-%m-%d", &filtered_data[i].0).unwrap();
             assert!(prev_date <= curr_date);
         }
     }

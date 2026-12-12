@@ -7,7 +7,7 @@ use crate::models::{PortfolioPerformance, StockPerformance, StockRecord};
 use crate::splits::{compute_split_adjustment, SplitAdjustment};
 use crate::utils::read_tsv_score_file;
 use anyhow::{anyhow, Result};
-use chrono::{Duration, NaiveDate};
+use jiff::{civil::Date, tz::TimeZone, Span, Timestamp};
 use std::collections::HashMap;
 use std::path::Path;
 
@@ -114,9 +114,9 @@ pub fn calculate_portfolio_performance(
     let stock_records = read_tsv_score_file(score_file_path)?;
 
     // Calculate the 90-day end date
-    let score_date = NaiveDate::parse_from_str(score_file_date, "%Y-%m-%d")?;
-    let end_date = score_date + Duration::days(90);
-    let end_date_str = end_date.format("%Y-%m-%d").to_string();
+    let score_date = Date::strptime("%Y-%m-%d", score_file_date)?;
+    let end_date = score_date + Span::new().days(90);
+    let end_date_str = end_date.to_string();
 
     // Read market data from the CSV file that was created by the program
     let csv_file_path = derive_csv_output_path(score_file_path);
@@ -140,10 +140,10 @@ pub fn calculate_portfolio_performance(
                 // Find the next available trading day
                 let mut next_trading_day_price = 0.0;
                 let mut next_trading_day_date = score_date;
-                let mut found: Option<NaiveDate> = None;
+                let mut found: Option<Date> = None;
 
                 for (date_str, price) in first_day_data {
-                    if let Ok(date) = NaiveDate::parse_from_str(date_str, "%Y-%m-%d") {
+                    if let Ok(date) = Date::strptime("%Y-%m-%d", date_str) {
                         if date >= score_date && found.is_none_or(|d| date < d) {
                             found = Some(date);
                             next_trading_day_date = date;
@@ -162,7 +162,7 @@ pub fn calculate_portfolio_performance(
         let current_price = if let Some(symbol_data) = market_data_csv.get(full_ticker) {
             if let Some(end_day) = symbol_data.get(&end_date_str) {
                 // Update the latest market date when we have the exact end date
-                if let Ok(end_date_parsed) = NaiveDate::parse_from_str(&end_date_str, "%Y-%m-%d") {
+                if let Ok(end_date_parsed) = Date::strptime("%Y-%m-%d", &end_date_str) {
                     if end_date_parsed > latest_market_date {
                         latest_market_date = end_date_parsed;
                     }
@@ -174,7 +174,7 @@ pub fn calculate_portfolio_performance(
                 let mut latest_date = score_date;
 
                 for (date_str, price) in symbol_data {
-                    if let Ok(date) = NaiveDate::parse_from_str(date_str, "%Y-%m-%d") {
+                    if let Ok(date) = Date::strptime("%Y-%m-%d", date_str) {
                         if date >= score_date && date <= end_date && date >= latest_date {
                             latest_date = date;
                             latest_price = *price;
@@ -254,7 +254,7 @@ pub fn calculate_portfolio_performance(
     };
 
     // Calculate actual days elapsed from score date to latest market data date (capped at 90)
-    let actual_days_elapsed = std::cmp::min((latest_market_date - score_date).num_days(), 90);
+    let actual_days_elapsed = std::cmp::min(i64::from((latest_market_date - score_date).get_days()), 90);
 
     // Calculate annualized performance using actual days elapsed instead of fixed 90 days
     let performance_annualized =
@@ -287,9 +287,9 @@ pub fn calculate_hybrid_projection(
     score_file_date: &str,
     market_data_csv: &HashMap<String, HashMap<String, f64>>,
 ) -> Result<PortfolioPerformance> {
-    let score_date = NaiveDate::parse_from_str(score_file_date, "%Y-%m-%d")?;
-    let current_date = chrono::Utc::now().naive_utc().date();
-    let days_elapsed = (current_date - score_date).num_days();
+    let score_date = Date::strptime("%Y-%m-%d", score_file_date)?;
+    let current_date = TimeZone::UTC.to_datetime(Timestamp::now()).date();
+    let days_elapsed = i64::from((current_date - score_date).get_days());
 
     if days_elapsed >= 90 {
         return Err(anyhow!(
@@ -313,7 +313,7 @@ pub fn calculate_hybrid_projection(
             let mut latest_date = score_date;
 
             for (date_str, price) in symbol_data {
-                if let Ok(date) = NaiveDate::parse_from_str(date_str, "%Y-%m-%d") {
+                if let Ok(date) = Date::strptime("%Y-%m-%d", date_str) {
                     if date >= score_date && date <= current_date && date >= latest_date {
                         latest_date = date;
                         latest_price = *price;
@@ -336,7 +336,7 @@ pub fn calculate_hybrid_projection(
                     let mut next_trading_day_date = None;
 
                     for (date_str, price) in first_day_data {
-                        if let Ok(date) = NaiveDate::parse_from_str(date_str, "%Y-%m-%d") {
+                        if let Ok(date) = Date::strptime("%Y-%m-%d", date_str) {
                             if date >= score_date && next_trading_day_date.is_none_or(|d| date < d)
                             {
                                 next_trading_day_date = Some(date);
@@ -358,7 +358,7 @@ pub fn calculate_hybrid_projection(
             if is_priceable(buy_price, latest_price, true, record.score) {
                 let gain_loss_percent = ((latest_price - buy_price) / buy_price) * 100.0;
                 // Use market data days elapsed instead of calendar days
-                let market_days_elapsed = (latest_date - score_date).num_days();
+                let market_days_elapsed = i64::from((latest_date - score_date).get_days());
 
                 // Calculate projected 90-day performance using a more realistic approach
                 let mut projected_90_day = if market_days_elapsed > 0 {
@@ -412,8 +412,8 @@ pub fn calculate_hybrid_projection(
                 projected_90_day = projected_90_day.clamp(max_loss, max_gain);
 
                 // Calculate dividends for the period
-                let end_date = score_date + chrono::Duration::days(90);
-                let end_date_str = end_date.format("%Y-%m-%d").to_string();
+                let end_date = score_date + Span::new().days(90);
+                let end_date_str = end_date.to_string();
                 let dividends_total = calculate_dividends_for_period(
                     dividend_root,
                     full_ticker,
@@ -683,9 +683,9 @@ mod tests {
         // Test that verifies we should use market data days, not calendar days
         // This simulates the scenario where we have market data for fewer days than calendar days
 
-        use chrono::NaiveDate;
+        use jiff::civil::Date;
 
-        let _score_date = NaiveDate::from_ymd_opt(2024, 1, 1).unwrap();
+        let _score_date = Date::new(2024, 1, 1).unwrap();
 
         // Simulate different scenarios
         let scenarios = vec![
@@ -877,11 +877,11 @@ mod tests {
     /// Builds a market-data map for a single ticker from `(date, price)` points.
     fn hybrid_market_data(
         ticker: &str,
-        points: &[(NaiveDate, f64)],
+        points: &[(Date, f64)],
     ) -> HashMap<String, HashMap<String, f64>> {
         let mut inner = HashMap::new();
         for (date, price) in points {
-            inner.insert(date.format("%Y-%m-%d").to_string(), *price);
+            inner.insert(date.to_string(), *price);
         }
         let mut outer = HashMap::new();
         outer.insert(ticker.to_string(), inner);
@@ -891,11 +891,11 @@ mod tests {
     #[test]
     fn test_calculate_hybrid_projection_dampens_moderate_trend() {
         let ticker = "TEST:HYBRIDA";
-        let today = chrono::Utc::now().naive_utc().date();
+        let today = TimeZone::UTC.to_datetime(Timestamp::now()).date();
         // Score 41 days ago; 40 market days of price history (30..60 bucket).
-        let score_date = today - Duration::days(41);
-        let latest_date = score_date + Duration::days(40); // = today - 1
-        let score_str = score_date.format("%Y-%m-%d").to_string();
+        let score_date = today - Span::new().days(41);
+        let latest_date = score_date + Span::new().days(40); // = today - 1
+        let score_str = score_date.to_string();
 
         // Buy price keyed exactly on the score date: 100 -> 110 over 40 days.
         let market = hybrid_market_data(ticker, &[(score_date, 100.0), (latest_date, 110.0)]);
@@ -931,13 +931,13 @@ mod tests {
     #[test]
     fn test_calculate_hybrid_projection_uses_next_trading_day_buy_price() {
         let ticker = "TEST:HYBRIDB";
-        let today = chrono::Utc::now().naive_utc().date();
+        let today = TimeZone::UTC.to_datetime(Timestamp::now()).date();
         // Score 20 days ago, but no price on the score date itself: the buy
         // price must fall back to the earliest available trading day.
-        let score_date = today - Duration::days(20);
-        let buy_date = score_date + Duration::days(2); // first available day
-        let latest_date = score_date + Duration::days(10); // 10 market days
-        let score_str = score_date.format("%Y-%m-%d").to_string();
+        let score_date = today - Span::new().days(20);
+        let buy_date = score_date + Span::new().days(2); // first available day
+        let latest_date = score_date + Span::new().days(10); // 10 market days
+        let score_str = score_date.to_string();
 
         let market = hybrid_market_data(ticker, &[(buy_date, 50.0), (latest_date, 55.0)]);
         let records = vec![StockRecord::new(ticker.to_string(), 5.0, 60.0)];
@@ -960,11 +960,11 @@ mod tests {
     #[test]
     fn test_calculate_hybrid_projection_clamps_to_upper_bound() {
         let ticker = "TEST:HYBRIDC";
-        let today = chrono::Utc::now().naive_utc().date();
+        let today = TimeZone::UTC.to_datetime(Timestamp::now()).date();
         // Score 9 days ago; 8 market days (7..14 bucket -> max gain 20%).
-        let score_date = today - Duration::days(9);
-        let latest_date = score_date + Duration::days(8);
-        let score_str = score_date.format("%Y-%m-%d").to_string();
+        let score_date = today - Span::new().days(9);
+        let latest_date = score_date + Span::new().days(8);
+        let score_str = score_date.to_string();
 
         // Steep doubling: 100 -> 200 over 8 days.
         let market = hybrid_market_data(ticker, &[(score_date, 100.0), (latest_date, 200.0)]);
@@ -986,11 +986,11 @@ mod tests {
     #[test]
     fn test_calculate_hybrid_projection_clamps_to_lower_bound() {
         let ticker = "TEST:HYBRIDD";
-        let today = chrono::Utc::now().naive_utc().date();
+        let today = TimeZone::UTC.to_datetime(Timestamp::now()).date();
         // Score 9 days ago; 8 market days (7..14 bucket -> max loss -10%).
-        let score_date = today - Duration::days(9);
-        let latest_date = score_date + Duration::days(8);
-        let score_str = score_date.format("%Y-%m-%d").to_string();
+        let score_date = today - Span::new().days(9);
+        let latest_date = score_date + Span::new().days(8);
+        let score_str = score_date.to_string();
 
         // Steep crash: 100 -> 10 over 8 days.
         let market = hybrid_market_data(ticker, &[(score_date, 100.0), (latest_date, 10.0)]);
@@ -1012,10 +1012,10 @@ mod tests {
     #[test]
     fn test_calculate_hybrid_projection_rejects_old_score() {
         let ticker = "TEST:HYBRIDE";
-        let today = chrono::Utc::now().naive_utc().date();
+        let today = TimeZone::UTC.to_datetime(Timestamp::now()).date();
         // 100 days old: must fall back to the regular performance calculation.
-        let score_date = today - Duration::days(100);
-        let score_str = score_date.format("%Y-%m-%d").to_string();
+        let score_date = today - Span::new().days(100);
+        let score_str = score_date.to_string();
 
         let market = hybrid_market_data(ticker, &[(score_date, 100.0)]);
         let records = vec![StockRecord::new(ticker.to_string(), 5.0, 120.0)];
@@ -1029,9 +1029,9 @@ mod tests {
 
     #[test]
     fn test_calculate_hybrid_projection_no_market_data_yields_zero() {
-        let today = chrono::Utc::now().naive_utc().date();
-        let score_date = today - Duration::days(10);
-        let score_str = score_date.format("%Y-%m-%d").to_string();
+        let today = TimeZone::UTC.to_datetime(Timestamp::now()).date();
+        let score_date = today - Span::new().days(10);
+        let score_str = score_date.to_string();
 
         // No market data for the requested ticker -> no valid projections.
         let market: HashMap<String, HashMap<String, f64>> = HashMap::new();
@@ -1062,13 +1062,13 @@ mod tests {
     /// Builds a market-data map covering several tickers, each from its own
     /// `(date, price)` points.
     fn hybrid_market_data_multi(
-        entries: &[(&str, &[(NaiveDate, f64)])],
+        entries: &[(&str, &[(Date, f64)])],
     ) -> HashMap<String, HashMap<String, f64>> {
         let mut outer = HashMap::new();
         for (ticker, points) in entries {
             let mut inner = HashMap::new();
             for (date, price) in *points {
-                inner.insert(date.format("%Y-%m-%d").to_string(), *price);
+                inner.insert(date.to_string(), *price);
             }
             outer.insert((*ticker).to_string(), inner);
         }
@@ -1078,10 +1078,10 @@ mod tests {
     #[test]
     fn test_hybrid_projection_includes_when_both_prices_present() {
         let ticker = "TEST:HYBRIDBOTH";
-        let today = chrono::Utc::now().naive_utc().date();
-        let score_date = today - Duration::days(41);
-        let latest_date = score_date + Duration::days(40);
-        let score_str = score_date.format("%Y-%m-%d").to_string();
+        let today = TimeZone::UTC.to_datetime(Timestamp::now()).date();
+        let score_date = today - Span::new().days(41);
+        let latest_date = score_date + Span::new().days(40);
+        let score_str = score_date.to_string();
 
         // Usable buy price (on the score date) and usable latest price.
         let market = hybrid_market_data(ticker, &[(score_date, 100.0), (latest_date, 110.0)]);
@@ -1101,10 +1101,10 @@ mod tests {
     #[test]
     fn test_hybrid_projection_excludes_when_buy_price_missing() {
         let ticker = "TEST:HYBRIDNOBUY";
-        let today = chrono::Utc::now().naive_utc().date();
-        let score_date = today - Duration::days(41);
-        let latest_date = score_date + Duration::days(40);
-        let score_str = score_date.format("%Y-%m-%d").to_string();
+        let today = TimeZone::UTC.to_datetime(Timestamp::now()).date();
+        let score_date = today - Span::new().days(41);
+        let latest_date = score_date + Span::new().days(40);
+        let score_str = score_date.to_string();
 
         // Buy price unusable (0.0 on the score date) but a usable latest price.
         let market = hybrid_market_data(ticker, &[(score_date, 0.0), (latest_date, 110.0)]);
@@ -1124,10 +1124,10 @@ mod tests {
     #[test]
     fn test_hybrid_projection_excludes_when_latest_price_missing() {
         let ticker = "TEST:HYBRIDNOLATEST";
-        let today = chrono::Utc::now().naive_utc().date();
-        let score_date = today - Duration::days(41);
-        let latest_date = score_date + Duration::days(40);
-        let score_str = score_date.format("%Y-%m-%d").to_string();
+        let today = TimeZone::UTC.to_datetime(Timestamp::now()).date();
+        let score_date = today - Span::new().days(41);
+        let latest_date = score_date + Span::new().days(40);
+        let score_str = score_date.to_string();
 
         // Usable buy price but the latest available price is unusable (0.0).
         let market = hybrid_market_data(ticker, &[(score_date, 100.0), (latest_date, 0.0)]);
@@ -1147,10 +1147,10 @@ mod tests {
     #[test]
     fn test_hybrid_projection_excludes_when_both_prices_missing() {
         let ticker = "TEST:HYBRIDNONE";
-        let today = chrono::Utc::now().naive_utc().date();
-        let score_date = today - Duration::days(41);
-        let latest_date = score_date + Duration::days(40);
-        let score_str = score_date.format("%Y-%m-%d").to_string();
+        let today = TimeZone::UTC.to_datetime(Timestamp::now()).date();
+        let score_date = today - Span::new().days(41);
+        let latest_date = score_date + Span::new().days(40);
+        let score_str = score_date.to_string();
 
         // Neither price is usable.
         let market = hybrid_market_data(ticker, &[(score_date, 0.0), (latest_date, 0.0)]);
@@ -1169,10 +1169,10 @@ mod tests {
 
     #[test]
     fn test_hybrid_projection_count_and_average_over_included_only() {
-        let today = chrono::Utc::now().naive_utc().date();
-        let score_date = today - Duration::days(41);
-        let latest_date = score_date + Duration::days(40);
-        let score_str = score_date.format("%Y-%m-%d").to_string();
+        let today = TimeZone::UTC.to_datetime(Timestamp::now()).date();
+        let score_date = today - Span::new().days(41);
+        let latest_date = score_date + Span::new().days(40);
+        let score_str = score_date.to_string();
 
         // Two priceable stocks with identical 100 -> 110 trends (projection
         // 11.25 each) plus one unpriceable stock (buy price 0.0).

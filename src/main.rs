@@ -1,5 +1,4 @@
 use anyhow::{anyhow, Context, Result};
-use chrono::{NaiveDate, Utc};
 use clap::Parser;
 use grq_validation::data_roots::DataRoots;
 use grq_validation::picks_backfill::backfill_picks_sidecars;
@@ -10,6 +9,7 @@ use grq_validation::utils::{
     find_unpaired_prediction_dates, is_market_data_csv_empty, read_index_json,
     write_score_performance,
 };
+use jiff::{civil::Date, tz::TimeZone, Timestamp};
 use log::info;
 
 #[derive(Parser, Debug)]
@@ -142,9 +142,9 @@ fn main() -> Result<()> {
         let score_file_date = &date;
 
         // Check if the date is less than 90 days old
-        let score_date = NaiveDate::parse_from_str(score_file_date, "%Y-%m-%d")?;
-        let current_date = Utc::now().naive_utc().date();
-        let days_since_score = (current_date - score_date).num_days();
+        let score_date = Date::strptime("%Y-%m-%d", score_file_date)?;
+        let current_date = TimeZone::UTC.to_datetime(Timestamp::now()).date();
+        let days_since_score = i64::from((current_date - score_date).get_days());
 
         if days_since_score >= 90 {
             // Use regular performance calculation. `?` propagates the error to
@@ -267,7 +267,7 @@ fn main() -> Result<()> {
     info!("Found {} score files to process", index_data.scores.len());
 
     // Filter score files by age, empty CSVs, or --process-all.
-    let current_date = Utc::now().naive_utc().date();
+    let current_date = TimeZone::UTC.to_datetime(Timestamp::now()).date();
     let scores_to_process: Vec<_> = if args.process_all {
         index_data.scores.iter().collect()
     } else if args.regenerate_empty {
@@ -287,8 +287,8 @@ fn main() -> Result<()> {
             .scores
             .iter()
             .filter(|score_entry| {
-                if let Ok(score_date) = NaiveDate::parse_from_str(&score_entry.date, "%Y-%m-%d") {
-                    let days_since_score = (current_date - score_date).num_days();
+                if let Ok(score_date) = Date::strptime("%Y-%m-%d", &score_entry.date) {
+                    let days_since_score = i64::from((current_date - score_date).get_days());
                     days_since_score <= 180
                 } else {
                     false

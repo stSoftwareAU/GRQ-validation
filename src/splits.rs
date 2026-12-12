@@ -5,7 +5,7 @@
 //! cannot be trusted so the stock is excluded rather than mispriced.
 
 use crate::models::DailyMarketPoint;
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use std::collections::HashMap;
 
 /// Trustworthy split-adjustment thresholds, mirroring `docs/projection.js`
@@ -104,14 +104,14 @@ impl SplitAdjustment {
 /// the series is reliable.
 pub fn compute_split_adjustment(
     series: &HashMap<String, DailyMarketPoint>,
-    from_date: NaiveDate,
+    from_date: Date,
 ) -> SplitAdjustment {
     // Sort by date so "the price immediately before a split" is well-defined
     // regardless of map iteration order.
-    let mut points: Vec<(NaiveDate, &DailyMarketPoint)> = series
+    let mut points: Vec<(Date, &DailyMarketPoint)> = series
         .iter()
         .filter_map(|(date_str, point)| {
-            NaiveDate::parse_from_str(date_str, "%Y-%m-%d")
+            Date::strptime("%Y-%m-%d", date_str)
                 .ok()
                 .map(|date| (date, point))
         })
@@ -120,7 +120,7 @@ pub fn compute_split_adjustment(
 
     let mut factor = 1.0;
     let mut reliable = true;
-    let mut last_event: Option<NaiveDate> = None;
+    let mut last_event: Option<Date> = None;
 
     for (i, (date, point)) in points.iter().enumerate() {
         let date = *date;
@@ -137,7 +137,7 @@ pub fn compute_split_adjustment(
         // De-duplicate: a split within DUPLICATE_WINDOW_DAYS of the last kept
         // one is the same corporate event recorded twice — apply it once.
         if let Some(prev_event) = last_event {
-            if (date - prev_event).num_days() <= DUPLICATE_WINDOW_DAYS {
+            if i64::from((date - prev_event).get_days()) <= DUPLICATE_WINDOW_DAYS {
                 continue;
             }
         }
@@ -197,8 +197,8 @@ mod tests {
         series
     }
 
-    fn date(s: &str) -> NaiveDate {
-        NaiveDate::parse_from_str(s, "%Y-%m-%d").unwrap()
+    fn date(s: &str) -> Date {
+        Date::strptime("%Y-%m-%d", s).unwrap()
     }
 
     #[test]

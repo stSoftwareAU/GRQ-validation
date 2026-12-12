@@ -6,7 +6,7 @@ use crate::models::{IndexData, PortfolioPerformance};
 use crate::performance::{calculate_hybrid_projection, calculate_portfolio_performance};
 use crate::utils::read_tsv_score_file;
 use anyhow::{anyhow, Result};
-use chrono::NaiveDate;
+use jiff::{civil::Date, tz::TimeZone, Timestamp};
 use std::path::Path;
 
 /// Reads `<docs_path>/scores/index.json` and returns its entries sorted by date.
@@ -27,8 +27,8 @@ pub fn read_index_json(docs_path: &str) -> Result<IndexData> {
     index_data.scores.sort_by(|a, b| {
         // Parse dates and compare them
         if let (Ok(date_a), Ok(date_b)) = (
-            NaiveDate::parse_from_str(&a.date, "%Y-%m-%d"),
-            NaiveDate::parse_from_str(&b.date, "%Y-%m-%d"),
+            Date::strptime("%Y-%m-%d", &a.date),
+            Date::strptime("%Y-%m-%d", &b.date),
         ) {
             date_a.cmp(&date_b)
         } else {
@@ -109,9 +109,9 @@ pub fn update_index_with_performance(dividend_root: &Path, docs_path: &str) -> R
         };
 
         // Only calculate performance for files that are at least 90 days old
-        let score_date = NaiveDate::parse_from_str(&score_entry.date, "%Y-%m-%d")?;
-        let current_date = chrono::Utc::now().naive_utc().date();
-        let days_since_score = (current_date - score_date).num_days();
+        let score_date = Date::strptime("%Y-%m-%d", &score_entry.date)?;
+        let current_date = TimeZone::UTC.to_datetime(Timestamp::now()).date();
+        let days_since_score = i64::from((current_date - score_date).get_days());
 
         if days_since_score >= 90 {
             match calculate_portfolio_performance(
@@ -362,9 +362,9 @@ mod tests {
         // Verify that dates are sorted chronologically
         for i in 1..index_data.scores.len() {
             let prev_date =
-                NaiveDate::parse_from_str(&index_data.scores[i - 1].date, "%Y-%m-%d").unwrap();
+                Date::strptime("%Y-%m-%d", &index_data.scores[i - 1].date).unwrap();
             let curr_date =
-                NaiveDate::parse_from_str(&index_data.scores[i].date, "%Y-%m-%d").unwrap();
+                Date::strptime("%Y-%m-%d", &index_data.scores[i].date).unwrap();
             assert!(
                 prev_date <= curr_date,
                 "Dates are not sorted: {} should come before {}",

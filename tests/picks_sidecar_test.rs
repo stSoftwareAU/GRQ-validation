@@ -18,10 +18,10 @@
 mod common;
 
 use anyhow::{anyhow, Result};
-use chrono::{Datelike, Duration, NaiveDate};
 use common::{write_market_data, PricePoint};
 use grq_validation::picks_sidecar::{create_picks_sidecar_csv, derive_picks_csv_output_path};
 use serde_json::Value;
+use jiff::{civil::Date, Span};
 use std::path::Path;
 
 /// The header every sidecar must carry — the raw inputs only, no thresholds.
@@ -42,9 +42,9 @@ struct OwnedPoint {
 }
 
 impl OwnedPoint {
-    fn new(date: NaiveDate) -> Self {
+    fn new(date: Date) -> Self {
         Self {
-            date: date.format("%Y-%m-%d").to_string(),
+            date: date.to_string(),
             open: "45.00".to_string(),
             high: "50.00".to_string(),
             low: "40.00".to_string(),
@@ -72,14 +72,14 @@ fn as_points(owned: &[OwnedPoint]) -> Vec<PricePoint<'_>> {
 }
 
 /// Every weekday in `days_back .. score_date` inclusive, oldest first.
-fn weekday_rows(score_date: NaiveDate, days_back: i64) -> Vec<OwnedPoint> {
+fn weekday_rows(score_date: Date, days_back: i64) -> Vec<OwnedPoint> {
     let mut rows = Vec::new();
-    let mut date = score_date - Duration::days(days_back);
+    let mut date = score_date - Span::new().days(days_back);
     while date <= score_date {
-        if date.weekday().num_days_from_monday() < 5 {
+        if date.weekday().to_monday_zero_offset() < 5 {
             rows.push(OwnedPoint::new(date));
         }
-        date += Duration::days(1);
+        date += Span::new().days(1);
     }
     rows
 }
@@ -120,7 +120,7 @@ fn derive_picks_csv_output_path_names_the_sidecar_beside_the_score_file() {
 fn picks_sidecar_reports_52_week_range_and_five_trading_rows_back() -> Result<()> {
     let symbol = "GRQVTEST838FULL";
     let ticker = "NYSE:GRQVTEST838FULL";
-    let score_date = NaiveDate::parse_from_str(SCORE_DATE, "%Y-%m-%d")?;
+    let score_date = Date::strptime("%Y-%m-%d", SCORE_DATE)?;
 
     // A little over a year of weekday history, so the writer has to drop the
     // rows that fall outside the 365-day look-back.
