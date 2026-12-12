@@ -20,8 +20,8 @@ mod common;
 use anyhow::{anyhow, Result};
 use common::{write_market_data, PricePoint};
 use grq_validation::picks_sidecar::{create_picks_sidecar_csv, derive_picks_csv_output_path};
-use serde_json::Value;
 use jiff::{civil::Date, Span};
+use serde_json::Value;
 use std::path::Path;
 
 /// The header every sidecar must carry — the raw inputs only, no thresholds.

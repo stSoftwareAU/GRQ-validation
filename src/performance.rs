@@ -254,7 +254,8 @@ pub fn calculate_portfolio_performance(
     };
 
     // Calculate actual days elapsed from score date to latest market data date (capped at 90)
-    let actual_days_elapsed = std::cmp::min(i64::from((latest_market_date - score_date).get_days()), 90);
+    let actual_days_elapsed =
+        std::cmp::min(i64::from((latest_market_date - score_date).get_days()), 90);
 
     // Calculate annualized performance using actual days elapsed instead of fixed 90 days
     let performance_annualized =

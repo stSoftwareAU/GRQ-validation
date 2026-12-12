@@ -17,8 +17,8 @@ mod common;
 
 use common::{write_market_data, write_score_file, PricePoint};
 use grq_validation::picks_backfill::backfill_picks_sidecars;
-use serde_json::json;
 use jiff::{civil::Date, Span};
+use serde_json::json;
 use std::path::{Path, PathBuf};
 
 /// The header every sidecar carries, so a header-only file is recognisable.
