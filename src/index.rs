@@ -361,10 +361,8 @@ mod tests {
 
         // Verify that dates are sorted chronologically
         for i in 1..index_data.scores.len() {
-            let prev_date =
-                Date::strptime("%Y-%m-%d", &index_data.scores[i - 1].date).unwrap();
-            let curr_date =
-                Date::strptime("%Y-%m-%d", &index_data.scores[i].date).unwrap();
+            let prev_date = Date::strptime("%Y-%m-%d", &index_data.scores[i - 1].date).unwrap();
+            let curr_date = Date::strptime("%Y-%m-%d", &index_data.scores[i].date).unwrap();
             assert!(
                 prev_date <= curr_date,
                 "Dates are not sorted: {} should come before {}",
