@@ -90,3 +90,35 @@ fn test_create_dividend_csv_for_first_score_file() -> Result<()> {
 
     Ok(())
 }
+
+#[test]
+fn dividend_window_is_inclusive_across_leap_day() -> Result<()> {
+    let workspace = tempfile::tempdir()?;
+    let dividend_root = tempfile::tempdir()?;
+    let score_file = write_score_file(&workspace.path().join("28.tsv"), &[PAYING_TICKER])?;
+    write_dividend_data(
+        dividend_root.path(),
+        "GRQVTEST804D",
+        &[
+            ("2024-02-27", "1"),
+            ("2024-02-28", "2"),
+            ("2024-02-29", "3"),
+            ("2024-08-26", "4"), // exactly 180 calendar days after the score
+            ("2024-08-27", "5"),
+        ],
+    )?;
+    create_dividend_csv_for_score_file(
+        dividend_root.path(),
+        score_file.to_str().expect("temp path is UTF-8"),
+        &[PAYING_TICKER.to_string()],
+        "2024-02-28",
+    )?;
+    let content = std::fs::read_to_string(workspace.path().join("28-dividends.csv"))?;
+    assert_eq!(content.lines().count(), 4);
+    for date in ["2024-02-28", "2024-02-29", "2024-08-26"] {
+        assert!(content.contains(date), "missing {date} in {content}");
+    }
+    assert!(!content.contains("2024-02-27"));
+    assert!(!content.contains("2024-08-27"));
+    Ok(())
+}

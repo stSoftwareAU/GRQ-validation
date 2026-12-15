@@ -1,6 +1,6 @@
 [package]
 name = "grq-validation"
-version = "0.1.54"
+version = "0.1.55"
 edition = "2021"
 authors = ["Nigel Leck nigel@stsoftware.com.au"]
 description = "A Rust program to process daily stock scores from TSV files"
@@ -18,7 +18,7 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 
 # For date/time handling
-chrono = { version = "0.4", features = ["serde"] }
+jiff = { version = "1.0", default-features = false, features = ["std"] }
 
 # For error handling
 anyhow = "1.0"

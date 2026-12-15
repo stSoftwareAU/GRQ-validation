@@ -127,6 +127,10 @@ and this project adheres to
 
 ### Changed
 
+- Replace unmaintained Chrono with the already locked Jiff date/time library
+  (Issue #920, RUSTSEC-2026-0543). Keep UTC score selection and calendar-day
+  performance, market-data and dividend windows unchanged.
+
 - The actionlint, Cargo Audit, Dependency Review and Markdown Lint PR gates now
   skip a pull request that touches none of the files they check. A `changes` job
   diffs the PR against its base and gates the real job, and an always-run

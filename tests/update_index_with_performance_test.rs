@@ -13,8 +13,8 @@
 //!   * a still-open (< 90 day old) score whose source data is absent keeps
 //!     `performance_90_day == null` rather than fabricating a figure.
 
-use chrono::{Duration, Utc};
 use grq_validation::utils::{read_index_json, update_index_with_performance};
+use jiff::{tz::TimeZone, Span, Timestamp};
 use std::fs;
 use std::path::Path;
 
@@ -28,8 +28,9 @@ fn write_file(path: &Path, contents: &str) {
 
 /// A `YYYY-MM-DD` date string `days` before today (UTC).
 fn date_days_ago(days: i64) -> String {
-    let date = Utc::now().naive_utc().date() - Duration::days(days);
-    date.format("%Y-%m-%d").to_string()
+    let today = TimeZone::UTC.to_datetime(Timestamp::now()).date();
+    let date = today - Span::new().days(days);
+    date.to_string()
 }
 
 #[test]

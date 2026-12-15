@@ -6,7 +6,7 @@ use crate::market_data::parse_financial_value;
 use crate::models::DividendData;
 use crate::utils::extract_symbol_from_ticker;
 use anyhow::{anyhow, Result};
-use chrono::{Duration, NaiveDate};
+use jiff::{civil::Date, Span};
 use std::path::Path;
 
 /// Gets the dividend data path for a given ticker under the caller-supplied
@@ -92,15 +92,13 @@ pub fn filter_dividend_data_by_date_range(
     start_date: &str,
     end_date: &str,
 ) -> Result<Vec<(String, f64)>> {
-    let start = NaiveDate::parse_from_str(start_date, "%Y-%m-%d")?;
-    let end = NaiveDate::parse_from_str(end_date, "%Y-%m-%d")?;
+    let start = Date::strptime("%Y-%m-%d", start_date)?;
+    let end = Date::strptime("%Y-%m-%d", end_date)?;
 
     let mut filtered_data = Vec::new();
 
     for dividend_record in &dividend_data.data {
-        if let Ok(ex_div_date) =
-            NaiveDate::parse_from_str(&dividend_record.ex_dividend_date, "%Y-%m-%d")
-        {
+        if let Ok(ex_div_date) = Date::strptime("%Y-%m-%d", &dividend_record.ex_dividend_date) {
             if ex_div_date >= start && ex_div_date <= end {
                 if let Some(amount) = parse_financial_value(
                     "dividend amount",
@@ -152,9 +150,9 @@ pub fn create_dividend_csv(
     use std::fs::File;
 
     // Calculate date range: from score file date to 180 days after
-    let score_date = NaiveDate::parse_from_str(score_file_date, "%Y-%m-%d")?;
-    let end_date = score_date + Duration::days(180);
-    let end_date_str = end_date.format("%Y-%m-%d").to_string();
+    let score_date = Date::strptime("%Y-%m-%d", score_file_date)?;
+    let end_date = score_date + Span::new().days(180);
+    let end_date_str = end_date.to_string();
 
     println!("Reading dividend data from {score_file_date} to {end_date_str}");
 

@@ -15,9 +15,9 @@
 
 mod common;
 
-use chrono::{Datelike, Duration, NaiveDate};
 use common::{write_market_data, write_score_file, PricePoint};
 use grq_validation::picks_backfill::backfill_picks_sidecars;
+use jiff::{civil::Date, Span};
 use serde_json::json;
 use std::path::{Path, PathBuf};
 
@@ -31,19 +31,19 @@ const SCORE_DATE: &str = "2026-03-16";
 const TICKER: &str = "NYSE:SEM";
 
 /// Parses a fixture date, which is always a literal in these tests.
-fn date_of(iso: &str) -> NaiveDate {
-    NaiveDate::parse_from_str(iso, "%Y-%m-%d").expect("fixture date parses")
+fn date_of(iso: &str) -> Date {
+    Date::strptime("%Y-%m-%d", iso).expect("fixture date parses")
 }
 
 /// The `count` weekday dates ending at `end` inclusive, oldest first.
-fn weekday_dates(end: NaiveDate, count: usize) -> Vec<String> {
+fn weekday_dates(end: Date, count: usize) -> Vec<String> {
     let mut dates = Vec::new();
     let mut date = end;
     while dates.len() < count {
-        if date.weekday().num_days_from_monday() < 5 {
-            dates.push(date.format("%Y-%m-%d").to_string());
+        if date.weekday().to_monday_zero_offset() < 5 {
+            dates.push(date.to_string());
         }
-        date -= Duration::days(1);
+        date -= Span::new().days(1);
     }
     dates.reverse();
     dates
@@ -85,9 +85,9 @@ impl IndexedDate {
         ];
         Self {
             date: iso.to_string(),
-            year: date.format("%Y").to_string(),
-            month: MONTHS[date.month0() as usize].to_string(),
-            day: date.format("%d").to_string(),
+            year: date.strftime("%Y").to_string(),
+            month: MONTHS[(date.month() - 1) as usize].to_string(),
+            day: date.strftime("%d").to_string(),
         }
     }
 
@@ -203,7 +203,7 @@ fn backfill_picks_missing_history() {
         .expect("write score fixture");
 
     // Every row is AFTER the score date, so the look-back window is empty.
-    let after: Vec<String> = weekday_dates(date_of(SCORE_DATE) + Duration::days(40), 20)
+    let after: Vec<String> = weekday_dates(date_of(SCORE_DATE) + Span::new().days(40), 20)
         .into_iter()
         .filter(|date| date.as_str() > SCORE_DATE)
         .collect();

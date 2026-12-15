@@ -6,13 +6,14 @@
 //! resulting error chain so the tests track observable behaviour (non-zero
 //! exit and a contextualised error message), not the implementation.
 
-use chrono::{Duration, Utc};
+use jiff::{tz::TimeZone, Span, Timestamp};
 use std::process::Command;
 
 /// Build a `YYYY-MM-DD` date string `days` before today (UTC).
 fn date_days_ago(days: i64) -> String {
-    let date = Utc::now().naive_utc().date() - Duration::days(days);
-    date.format("%Y-%m-%d").to_string()
+    let today = TimeZone::UTC.to_datetime(Timestamp::now()).date();
+    let date = today - Span::new().days(days);
+    date.to_string()
 }
 
 /// Run the binary for a single date against an empty docs directory.
