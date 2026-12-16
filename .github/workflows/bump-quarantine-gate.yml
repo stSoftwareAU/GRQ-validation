@@ -45,7 +45,7 @@ jobs:
       # denoland/setup-deno@v2.0.5
       - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
         with:
-          deno-version: v2.x
+          deno-version-file: .deno-version
       - name: Fetch base branch
         # Pass github context through env to avoid shell injection (semgrep
         # run-shell-injection); github.base_ref is attacker-influenceable.
