@@ -33,6 +33,7 @@ node_modules/
 .*
 *~
 !.gitignore
+!.deno-version
 !.github/
 !.github/**
 !.cargo/

@@ -9,7 +9,9 @@
 import { assert, assertEquals, assertFalse, assertThrows } from "@std/assert";
 import {
   assertActionsPinnedToSha,
+  assertDenoVersionFilePin,
   assertPullRequestRunsOnMilestone,
+  assertSetupDenoReadsVersionFile,
   branchFilterMatches,
   commandSegments,
   invokesTool,
@@ -235,4 +237,79 @@ Deno.test("assertPullRequestRunsOnMilestone rejects a missing pull_request trigg
     Error,
     "must trigger on pull_request",
   );
+});
+
+// --- Deno version pin (Deno migration phase 0) ----------------------------
+
+const SETUP_DENO =
+  "denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed";
+
+function denoWorkflow(withInput: Record<string, unknown>): Workflow {
+  return {
+    jobs: {
+      build: {
+        steps: [
+          { uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" },
+          { uses: SETUP_DENO, with: withInput },
+        ],
+      },
+    },
+  };
+}
+
+Deno.test("assertSetupDenoReadsVersionFile passes for deno-version-file", () => {
+  const doc = denoWorkflow({ "deno-version-file": ".deno-version" });
+  assertEquals(assertSetupDenoReadsVersionFile(doc), 1);
+});
+
+Deno.test("assertSetupDenoReadsVersionFile throws on a floating deno-version", () => {
+  assertThrows(
+    () =>
+      assertSetupDenoReadsVersionFile(denoWorkflow({ "deno-version": "v2.x" })),
+    Error,
+    "must not set deno-version",
+  );
+});
+
+Deno.test("assertSetupDenoReadsVersionFile throws when both inputs are set", () => {
+  const doc = denoWorkflow({
+    "deno-version": "2.9.9",
+    "deno-version-file": ".deno-version",
+  });
+  assertThrows(
+    () => assertSetupDenoReadsVersionFile(doc),
+    Error,
+    "must not set deno-version",
+  );
+});
+
+Deno.test("assertSetupDenoReadsVersionFile throws when no version input is set", () => {
+  assertThrows(
+    () => assertSetupDenoReadsVersionFile(denoWorkflow({})),
+    Error,
+    "deno-version-file",
+  );
+});
+
+Deno.test("assertSetupDenoReadsVersionFile counts zero for a Deno-free workflow", () => {
+  assertEquals(assertSetupDenoReadsVersionFile({ jobs: {} }), 0);
+});
+
+Deno.test("assertDenoVersionFilePin accepts one exact 2.9.x and a newline", () => {
+  assertDenoVersionFilePin("2.9.9\n");
+});
+
+Deno.test("assertDenoVersionFilePin rejects ranges, prefixes and other lines", () => {
+  for (
+    const bad of [
+      "v2.x\n",
+      "v2.9.9\n",
+      "2.9.9",
+      "2.9\n",
+      "2.10.0\n",
+      "2.9.9\n2.9.8\n",
+    ]
+  ) {
+    assertThrows(() => assertDenoVersionFilePin(bad), Error, "exact 2.9.x");
+  }
 });

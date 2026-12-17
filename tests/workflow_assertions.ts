@@ -402,3 +402,50 @@ export function assertActionsPinnedToSha(text: string): void {
     );
   }
 }
+
+/** The file every `denoland/setup-deno` step reads its Deno version from. */
+export const DENO_VERSION_FILE = ".deno-version";
+
+/**
+ * Assert every `denoland/setup-deno` step in the workflow installs the Deno
+ * pinned in `.deno-version` (`deno-version-file: .deno-version`) and none
+ * names its own version with `deno-version:`. Hosts and CI read the same file,
+ * so moving to a new Deno is a one-line change in one place (Deno migration
+ * phase 0). Returns how many setup-deno steps were checked.
+ */
+export function assertSetupDenoReadsVersionFile(
+  doc: Workflow,
+  label = "workflow",
+): number {
+  const steps = workflowSteps(doc).filter((step) =>
+    typeof step.uses === "string" &&
+    step.uses.startsWith("denoland/setup-deno@")
+  );
+  for (const step of steps) {
+    const input = step.with ?? {};
+    assert(
+      !("deno-version" in input),
+      `${label}: setup-deno must not set deno-version (found ${
+        JSON.stringify(input["deno-version"])
+      }); read it from ${DENO_VERSION_FILE} instead`,
+    );
+    assert(
+      input["deno-version-file"] === DENO_VERSION_FILE,
+      `${label}: setup-deno must set deno-version-file: ${DENO_VERSION_FILE}`,
+    );
+  }
+  return steps.length;
+}
+
+/**
+ * Assert `.deno-version` text holds exactly one exact Deno 2.9.x version
+ * (no range, no `v` prefix, no extra lines) followed by a newline.
+ */
+export function assertDenoVersionFilePin(text: string): void {
+  assert(
+    /^2\.9\.\d+\n$/.test(text),
+    `${DENO_VERSION_FILE} must hold one exact 2.9.x version and a newline, got: ${
+      JSON.stringify(text)
+    }`,
+  );
+}
