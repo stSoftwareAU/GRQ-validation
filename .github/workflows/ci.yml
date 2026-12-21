@@ -245,6 +245,7 @@ jobs:
 
   deploy-pages:
     name: Deploy to GitHub Pages
+    environment: production
     runs-on: ubuntu-latest
     timeout-minutes: 15
     needs: check-changes

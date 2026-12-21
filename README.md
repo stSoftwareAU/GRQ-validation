@@ -1163,8 +1163,10 @@ milestone PR and left the gaps to be caught only by the oversized rollup PR into
    linting, and artifact upload. Runs on pushes and pull requests to `main` and
    to `milestone/**` integration branches, so the Rust quality gate
    (`cargo fmt`/`clippy`/`check`/`test`) also guards milestone PRs. The
-   `deploy-pages` job stays `main`-only, so milestone branches never publish the
-   GitHub Pages dashboard.
+   `deploy-pages` job publishes docs changes from `main` through the `production`
+   Environment, whose deployment branch policy permits only `main`. Milestone
+   branches never publish the GitHub Pages dashboard. The Environment has no
+   required reviewer or wait timer.
 2. **Cargo Audit** (`cargo-audit.yml`) — runs `cargo audit` on every pull
    request and on a weekly schedule to catch newly disclosed advisories.
 3. **Deno Outdated** (`deno-outdated.yml`) — checks for outdated JSR/npm imports

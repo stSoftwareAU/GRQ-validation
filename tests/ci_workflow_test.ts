@@ -12,6 +12,11 @@ import { parse as parseYaml } from "@std/yaml";
 import {
   assertActionsPinnedToSha,
   assertCacheRuntimeSupported,
+  assertJobEnvironment,
+  branchFilterMatches,
+  loadWorkflow,
+  triggerBranches,
+  workflowTriggers,
 } from "./workflow_assertions.ts";
 
 const WORKFLOW_PATH = ".github/workflows/ci.yml";
@@ -273,6 +278,28 @@ Deno.test("deploy-pages stays main-only and is not widened to milestone branches
   assert(
     !guard.includes("milestone"),
     "deploy-pages must not be widened to milestone branches",
+  );
+});
+
+Deno.test("deploy-pages binds to the production Environment", async () => {
+  const { doc } = await loadWorkflow(WORKFLOW_PATH);
+  assertJobEnvironment(doc, "deploy-pages", "production");
+});
+
+Deno.test("deploy-pages retains the main push path with docs changes", async () => {
+  const { doc } = await loadWorkflow(WORKFLOW_PATH);
+  const branches = triggerBranches(doc, "push");
+  assert(branches !== null, "CI must retain its push trigger");
+  assert(branchFilterMatches(branches, "main"));
+  const push = workflowTriggers(doc)?.push as Record<string, unknown>;
+  assertEquals(push.tags, undefined, "Pages publication has no tag trigger");
+  const deploy = doc.jobs?.["deploy-pages"];
+  assert(deploy, "deploy-pages job must exist");
+  assertEquals(deploy.needs, "check-changes");
+  assertEquals(
+    deploy.if,
+    "(github.ref == 'refs/heads/main' && needs.check-changes.outputs.docs-changed == 'true') && (github.event_name != 'pull_request' || !github.event.pull_request.draft)",
+    "keep the main/docs-change guard and draft exclusion",
   );
 });
 
