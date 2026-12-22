@@ -7,9 +7,11 @@
 // while still failing when the tool is genuinely absent.
 
 import { assert, assertEquals, assertFalse, assertThrows } from "@std/assert";
+import { parse as parseYaml } from "@std/yaml";
 import {
   assertActionsPinnedToSha,
   assertDenoVersionFilePin,
+  assertJobEnvironment,
   assertPullRequestRunsOnMilestone,
   assertSetupDenoReadsVersionFile,
   branchFilterMatches,
@@ -22,6 +24,58 @@ import {
   workflowSteps,
   workflowTriggers,
 } from "./workflow_assertions.ts";
+
+Deno.test("assertJobEnvironment accepts scalar, flow and multiline bindings", () => {
+  for (
+    const binding of [
+      "environment: production",
+      'environment: "production" # deployment policy',
+      "environment: {name: production}",
+      "environment:\n      # The policy applies to this job.\n      name: production\n      url: https://example.com",
+    ]
+  ) {
+    const doc = parseYaml(`jobs:\n  deploy-pages:\n    ${binding}`) as Workflow;
+    assertJobEnvironment(doc, "deploy-pages", "production");
+  }
+});
+
+Deno.test("assertJobEnvironment rejects absent, incorrect and look-alike bindings", () => {
+  for (
+    const binding of [
+      "runs-on: ubuntu-latest",
+      "# environment: production\n    environment: staging",
+      "environment: github-pages",
+      "environment: {name: staging, url: https://production.example.com}",
+      "environment: {}",
+      "environment: null",
+      "environment: false",
+      "environment: ${{ vars.DEPLOY_ENVIRONMENT }}",
+      "env: {environment: production}",
+      "steps:\n      - run: |\n          echo environment: production",
+    ]
+  ) {
+    const doc = parseYaml(`jobs:\n  deploy-pages:\n    ${binding}`) as Workflow;
+    assertThrows(
+      () => assertJobEnvironment(doc, "deploy-pages", "production"),
+      Error,
+      "deploy-pages must bind to the production Environment",
+    );
+    doc.jobs!["deploy-pages"].environment = "production";
+    assertJobEnvironment(doc, "deploy-pages", "production");
+  }
+});
+
+Deno.test("assertJobEnvironment refuses a missing job even when another job binds", () => {
+  const doc = parseYaml(
+    "jobs:\n  other:\n    environment: production",
+  ) as Workflow;
+  assertThrows(
+    () => assertJobEnvironment(doc, "deploy-pages", "production"),
+    Error,
+    "deploy-pages job must exist",
+  );
+  assertJobEnvironment(doc, "other", "production");
+});
 
 Deno.test("commandSegments joins line continuations and splits separators", () => {
   const script = "deno run --allow-read \\\n  helpers/gate.ts; echo done && ls";

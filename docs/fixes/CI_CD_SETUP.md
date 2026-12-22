@@ -26,13 +26,19 @@ This repository includes GitHub Actions workflows for continuous integration and
 - ✅ Dependency outdated checks
 - ✅ Documentation generation and deployment
 
-### 3. Deploy (`deploy.yml`)
-**Triggers:** Push to main/master, Manual dispatch
+### 3. Pages deployment (`ci.yml`, job `deploy-pages`)
+**Triggers:** Push to `main` with changes under `docs/`.
 
 **What it does:**
-- ✅ Builds the Rust project
-- ✅ Processes data with the latest score files
+- ✅ Waits for `check-changes` and requires its `docs-changed` output
+- ✅ Binds to the `production` Environment, whose branch policy permits only `main`, with no required reviewer or wait timer
 - ✅ Deploys the web application to GitHub Pages
+
+The pinned `actions/deploy-pages` action accepts a custom Environment name and
+uses `GITHUB_TOKEN` plus a GitHub OIDC token to call the Pages deployment API.
+Referencing `production` adds the Environment to the OIDC subject; this job has
+no external cloud/registry authentication or tag-triggered publication to migrate.
+The workflow tests validate the Environment binding and the main/docs-change path.
 
 ## Setup Instructions
 
@@ -45,7 +51,7 @@ This repository includes GitHub Actions workflows for continuous integration and
 1. Go to repository Settings
 2. Scroll down to "Pages" section
 3. Under "Source", select "GitHub Actions"
-4. The deploy workflow will automatically handle deployments
+4. The CI workflow's `deploy-pages` job publishes docs changes from `main` through the existing `production` Environment
 
 ### 3. Configure Repository Secrets (Optional)
 For enhanced security, you can add these secrets:
@@ -91,20 +97,21 @@ on:
 ```
 
 ### Deployment Pipeline
-```yaml
-# Triggers on push to main/master
-on:
-  push:
-    branches: [ main, master ]
 
-# Steps:
-1. Checkout code
-2. Setup GitHub Pages
-3. Build Rust project
-4. Process data files
-5. Upload to GitHub Pages
-6. Deploy
+```mermaid
+flowchart LR
+    M[Push to main] --> C[check-changes]
+    C --> D{docs changed?}
+    D -->|Yes| P[production Environment]
+    P --> U[Checkout and configure Pages]
+    U --> A[Delete stale artifacts and upload per-attempt artifact]
+    A --> G[Deploy to GitHub Pages]
+    G -->|Failure| R[Wait 30 seconds and retry once]
 ```
+
+The job retains `contents: read`, `pages: write`, `id-token: write` and
+`actions: write` (for artifact cleanup). It checks out without persisting
+credentials and publishes `./docs`; the Rust build remains a separate job.
 
 ## Local Development
 

@@ -31,6 +31,7 @@ export interface WorkflowStep {
 export interface WorkflowJob {
   if?: string;
   needs?: string | string[];
+  environment?: string | { name: string; url?: string };
   outputs?: Record<string, string>;
   "runs-on"?: string;
   "timeout-minutes"?: number;
@@ -53,6 +54,23 @@ export async function loadWorkflow(
 ): Promise<{ text: string; doc: Workflow }> {
   const text = await Deno.readTextFile(path);
   return { text, doc: parseYaml(text) as Workflow };
+}
+
+/** Assert a named job binds to the required GitHub deployment Environment. */
+export function assertJobEnvironment(
+  doc: Workflow,
+  jobName: string,
+  expected: string,
+): void {
+  const job = doc.jobs?.[jobName];
+  assert(job, `${jobName} job must exist`);
+  const environment = typeof job.environment === "string"
+    ? job.environment
+    : job.environment?.name;
+  assert(
+    environment === expected,
+    `${jobName} must bind to the ${expected} Environment`,
+  );
 }
 
 /**
