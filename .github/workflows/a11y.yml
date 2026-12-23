@@ -83,11 +83,12 @@ jobs:
       # whose node20 runtime GitHub removes on 2026-09-16.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
-          # Track the current LTS rather than a pinned major: Node 20 reaches
-          # end-of-life on GitHub-hosted runners (2026-09-16), so pinning it
-          # runs pa11y-ci on an unsupported interpreter. lts/* keeps the gate on
-          # a maintained runtime, matching markdown-lint.yml (Issue #171).
-          node-version: "lts/*"
+          # An exact patched release, never a floating lts/*: Node 26 up to
+          # 26.15.0 has a critical V8 JSON.parse vulnerability, fixed in
+          # 26.15.1 (Issue #927). Keep in step with markdown-lint.yml.
+          node-version: "26.15.1"
+      - name: Assert the pinned Node is the one that runs
+        run: test "$(node --version)" = "v26.15.1"
       # denoland/setup-deno@v2.0.5 — needed to run the in-repo Deno static server
       # below. Pinned to a 40-character commit SHA per the supply-chain rule,
       # matching markdown-lint.yml (Issue #532).

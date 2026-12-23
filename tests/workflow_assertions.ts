@@ -467,3 +467,53 @@ export function assertDenoVersionFilePin(text: string): void {
     }`,
   );
 }
+
+/**
+ * The first patched release of each Node line CI may run (Issue #927): the
+ * 9 December 2026 security releases for 22 and 24, and the V8 `JSON.parse` fix
+ * for 26.
+ */
+const NODE_PATCHED_FLOORS: Record<number, [number, number]> = {
+  22: [24, 0],
+  24: [24, 0],
+  26: [15, 1],
+};
+
+/**
+ * Assert every `actions/setup-node` step pins one exact Node release at or
+ * above its line's patched floor, and that the very next step fails the job
+ * unless that release is the one running (Issue #927). Returns how many
+ * setup-node steps were checked.
+ */
+export function assertSetupNodePinned(
+  doc: Workflow,
+  label = "workflow",
+): number {
+  let checked = 0;
+  for (const job of Object.keys(doc.jobs ?? {})) {
+    const steps = workflowSteps(doc, job);
+    steps.forEach((step, index) => {
+      if (!step.uses?.startsWith("actions/setup-node@")) return;
+      const pin = String(step.with?.["node-version"]);
+      const match = pin.match(/^(\d+)\.(\d+)\.(\d+)$/);
+      assert(
+        match,
+        `${label}: job '${job}' must pin an exact Node release, got: ${pin}`,
+      );
+      const [major, minor, patch] = match.slice(1).map(Number);
+      const floor = NODE_PATCHED_FLOORS[major];
+      assert(floor, `${label}: no patched floor is recorded for Node ${major}`);
+      assert(
+        minor > floor[0] || (minor === floor[0] && patch >= floor[1]),
+        `${label}: Node ${pin} is below the patched floor for Node ${major}`,
+      );
+      assert(
+        steps[index + 1]?.run?.trim() ===
+          `test "$(node --version)" = "v${pin}"`,
+        `${label}: job '${job}' must assert Node v${pin} directly after setup-node`,
+      );
+      checked++;
+    });
+  }
+  return checked;
+}
