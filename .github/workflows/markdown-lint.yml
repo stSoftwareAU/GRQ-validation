@@ -81,7 +81,12 @@ jobs:
       # whose node20 runtime GitHub removes on 2026-09-16.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
-          node-version: "lts/*"
+          # An exact patched release, never a floating lts/*: Node 26 up to
+          # 26.15.0 has a critical V8 JSON.parse vulnerability, fixed in
+          # 26.15.1 (Issue #927). Keep in step with a11y.yml.
+          node-version: "26.15.1"
+      - name: Assert the pinned Node is the one that runs
+        run: test "$(node --version)" = "v26.15.1"
       # Install markdownlint-cli2 with a pinned exact version and install
       # scripts disabled (Issue #533, supply-chain hardening per Issue #2184).
       # Without --ignore-scripts the npm lifecycle hooks of markdownlint-cli2
