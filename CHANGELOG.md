@@ -10,6 +10,9 @@ and this project adheres to
 
 ### Added
 
+- `CONTRIBUTING.md` says which failures get a blameless incident review, what it
+  records and how to keep it safe for a public repository.
+
 - Documentation for the pick-detail columns: a README _Features_ entry covering
   every threshold (the `$20,000` parcel, the `50`/`200` lot floors, the `$1`
   delisting price, the `0.85`/`0.15` 52-week cut-offs, the `-10%` five-day drop

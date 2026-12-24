@@ -215,6 +215,29 @@ and this is a recorded operational choice — not an oversight:
 See [SECURITY.md](SECURITY.md) for the rationale linking these controls to the
 supply-chain attack shape they defend against.
 
+## Incident reviews
+
+A significant failure should leave the project stronger, not only repaired. Some
+failures therefore get a short written review as well as a fix.
+
+- **When:** wrong scores, prices, dividends or performance figures were
+  published on the dashboard, or the same failure keeps coming back. An isolated
+  bug whose fix and test say it all needs no review.
+- **Contain first.** Correct or withdraw the wrong output, then write the
+  review. A review never holds back a merge or a deployment.
+- **What to write:** what failed and what it reached, a dated timeline, the
+  commits and data dates involved, confirmed causes kept apart from suspected
+  ones, which check missed it, and what worked. Write "unknown" rather than
+  guess.
+- **Blameless.** Describe the check, default or signal that was missing, never a
+  person or an automated agent.
+- **Follow up:** each preventative action gets its own issue and a test that
+  fails without the fix, checked by someone other than its author.
+- **Where:** a comment on the issue for the failure, so it stays easy to find.
+- **Keep it public-safe.** This repository is public. Leave out credentials,
+  host names, account details and anything from a private system. Report a
+  security vulnerability through [`SECURITY.md`](SECURITY.md), not in an issue.
+
 ## Conventions
 
 - **Australian English** — use Australian spelling in code, comments, and
