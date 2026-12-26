@@ -198,6 +198,11 @@ and this project adheres to
 
 ### Fixed
 
+- PR-head scripts in the Version Bump workflow can no longer read the
+  org-level `ACTIONS_PUSH` token: the `bump` job runs them with no secret and
+  no persisted credentials, and a separate `push` job commits only the uploaded
+  patch, refusing any file outside `BUMP_FILES` (Issue #934).
+
 - Updated the locked `serde_json` from 1.0.154 to 1.0.157, clearing RustSec
   advisories RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659, and
   `pin-project-lite` from the yanked 0.2.17 to 0.2.19. Only these two

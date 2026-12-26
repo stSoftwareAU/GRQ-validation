@@ -1195,9 +1195,10 @@ milestone PR and left the gaps to be caught only by the oversized rollup PR into
     supply-chain backstop that, on every pull request, blocks an external Cargo
     crate or GitHub Action bump whose upstream release is younger than 24 hours
     (see _Automated dependency updates_ below).
-12. **Version Bump** (`version-bump.yml`) — on every pull request, runs
-    `scripts/bump_version.ts` to increment the dashboard app version and commits
-    the change back to the PR branch (see _Dashboard versioning_ below).
+12. **Version Bump** (`version-bump.yml`) — on every pull request, a `bump`
+    job runs `scripts/bump_version.ts` to increment the dashboard app version
+    without a secret, and a separate `push` job commits the change back to the
+    PR branch (see _Dashboard versioning_ below).
 13. **Actionlint** (`actionlint.yml`) — lints the workflow YAML itself on every
     pull request with `actionlint`, catching syntax errors, invalid `${{ }}`
     expressions, unknown runner labels, and — via its bundled `shellcheck`
@@ -1225,11 +1226,22 @@ the `app-version` meta and `sw-register.js?v=` script tag in `docs/index.html`.
 
 The **Version Bump** workflow keeps this automatic and reliable: on every pull
 request it runs `scripts/bump_version.ts`, which increments the patch component
-across all four locations and commits the result back to the PR branch. The bump
-is idempotent — it compares the branch version against the base branch and skips
-when the branch has already been bumped — so re-runs do not ratchet the version.
-This replaced an unreliable local pre-commit hook that only fired when a
-contributor had installed it.
+across all four locations, and the workflow commits the result back to the PR
+branch. The bump is idempotent — it compares the branch version against the base
+branch and skips when the branch has already been bumped — so re-runs do not
+ratchet the version. This replaced an unreliable local pre-commit hook that only
+fired when a contributor had installed it.
+
+The workflow is split in two so that PR-head code never holds the org-level
+`ACTIONS_PUSH` token. The `bump` job checks out the PR head with
+`persist-credentials: false`, holds no secret, runs the scripts and uploads any
+change as a patch artefact. The `push` job runs only when a patch exists, runs
+no PR-head code, refuses any patch that touches a file outside `BUMP_FILES`,
+then commits and pushes with the token. A script changed in a PR must not be
+able to read that token, so keep the two jobs apart: never add a step to `push`
+that runs anything from the checkout, and never give `bump` a secret. A new
+version-bearing file must be added to `BUMP_FILES`: the `bump` job leaves any
+other file out of its patch.
 
 **Do not install a local version-bump hook.** The removed hook (Issue #323)
 grepped `const VERSION="…"` in `docs/index.html`; that constant no longer
@@ -1246,8 +1258,10 @@ flowchart LR
     B --> C{Branch already<br/>bumped vs base?}
     C -- yes --> D[No change]
     C -- no --> E[bump_version.ts:<br/>patch + 1 in sw.js,<br/>sw-register.js, index.html]
-    E --> F[Commit + push to PR branch]
-    F --> G[Merge to main]
+    E --> F[Upload patch artefact<br/>from bump job]
+    F --> P[push job: check patch<br/>files against BUMP_FILES]
+    P --> Q[Commit + push<br/>to PR branch]
+    Q --> G[Merge to main]
     G --> H[Pages deploy:<br/>new service-worker cache key]
     H --> I[Clients fetch the update]
 ```
