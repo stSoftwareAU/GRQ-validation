@@ -13,7 +13,7 @@
 *                       @nleck @Green-Beret @stservice
 
 # Privileged CI/CD surface. These workflows run with id-token: write and consume
-# non-GITHUB_TOKEN secrets (SEMGREP_APP_TOKEN, CODECOV_TOKEN, GITLEAKS_LICENSE,
+# non-GITHUB_TOKEN secrets (CODECOV_TOKEN, GITLEAKS_LICENSE,
 # ACTIONS_PUSH), so every change here needs a trusted reviewer's approval to
 # guard against the tj-actions / OIDC-theft supply-chain attack shape.
 /.github/workflows/     @nleck @Green-Beret @stservice

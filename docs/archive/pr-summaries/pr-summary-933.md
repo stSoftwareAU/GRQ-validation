@@ -63,8 +63,10 @@ flowchart LR
 - [x] No budget restriction file was present before the full gate.
   `timeout 900 ./quality.sh < /dev/null` completed with exit 0, including Rust
   checks, tests, coverage, release build and Deno tests/format/lint/type checks.
-- [x] Documentation sweep covered token, AppSec and Semgrep references; remaining
-  token references are test fixtures and explicitly historical delivery records.
+- [x] Documentation sweep covered token, AppSec and Semgrep references, including
+  removing the stale consumed-secret entry in `.github/CODEOWNERS`. Remaining
+  token references are regression tests, issue evidence and explicitly historical
+  delivery records.
 
 ## Merge verification
 
