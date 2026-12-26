@@ -67,7 +67,9 @@ flowchart LR
     C -- artefact --> D
 ```
 
-- `./quality.sh`: passed.
+- `./quality.sh`: passed. Its `cargo update` step rewrote `Cargo.lock`; that was
+  reverted, and `cargo test --locked --all-targets` and the full Deno suite pass
+  on the base lockfile.
 - `actionlint` on the workflow: clean.
 - `semgrep --config p/github-actions` on the workflow: 0 findings.
 - Not checked here: the artefact upload and download, and the real push. They
