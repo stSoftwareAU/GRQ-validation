@@ -1170,7 +1170,8 @@ milestone PR and left the gaps to be caught only by the oversized rollup PR into
 2. **Cargo Audit** (`cargo-audit.yml`) — runs `cargo audit` on every pull
    request and on a weekly schedule to catch newly disclosed advisories.
 3. **Deno Outdated** (`deno-outdated.yml`) — checks for outdated JSR/npm imports
-   used by the TypeScript dashboard tests.
+   used by the TypeScript dashboard tests. Checkout sets
+   `persist-credentials: false`; PR creation supplies its own token.
 4. **Deno Quality** (`deno-quality.yml`) — runs `deno fmt`, `deno lint`,
    `deno check`, `deno audit`, and `deno test` against `tests/` on every pull
    request and on a weekly schedule. `deno audit` scans the resolved JSR/`@std`
