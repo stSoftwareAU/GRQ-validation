@@ -9,6 +9,10 @@ name: Version Bump
 # binary's --version against that field, so every merged change must carry a
 # new one. Both bumps ride a single commit — two workflows pushing to the same
 # PR head ref would race.
+#
+# Issue #934: the work is split in two. `bump` runs the PR-head scripts with no
+# secret and uploads its change as a patch. `push` holds the ACTIONS_PUSH PAT,
+# runs no PR-head code, and treats that patch as untrusted.
 on:
   pull_request:
     # Draft PRs are work in progress (owner, 2026-10-23): CI runs
@@ -25,8 +29,13 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  # The only files the bump may change. Both jobs read this one list: `bump`
+  # limits its patch to it and `push` refuses a patch that strays outside it.
+  BUMP_FILES: docs/index.html docs/sw.js docs/sw-register.js docs/trend.html Cargo.toml Cargo.lock
+
 jobs:
-  bump-version:
+  bump:
     name: Increment app version
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -37,35 +46,19 @@ jobs:
     # branch, so it finds nothing to change and does not commit again.
     if: (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'github-actions[bot]') && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     permissions:
-      contents: write
+      contents: read
+    outputs:
+      changed: ${{ steps.collect.outputs.changed }}
     steps:
-      # Dependabot-triggered runs cannot read Actions secrets, so ACTIONS_PUSH
-      # is empty there unless it is also registered as a Dependabot secret
-      # (`gh secret set ACTIONS_PUSH --app dependabot`). Fail loudly rather
-      # than push the bump with GITHUB_TOKEN, whose runs GitHub holds.
-      - name: Require the ACTIONS_PUSH token
-        env:
-          ACTIONS_PUSH: ${{ secrets.ACTIONS_PUSH }}
-        run: |
-          set -euo pipefail
-          if [ -z "${ACTIONS_PUSH}" ]; then
-            echo "::error::ACTIONS_PUSH is empty: a PAT-backed push is required. Pushing the version bump with GITHUB_TOKEN would leave every run it starts held as action_required. For Dependabot runs, register it with: gh secret set ACTIONS_PUSH --app dependabot"
-            exit 1
-          fi
-
       # actions/checkout@v7.0.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          # Check out the PR branch head (not the merge ref) so we can commit
-          # the bump back to it. Full history is needed to read the base.
+          # Check out the PR branch head (not the merge ref) so the bump is
+          # computed on it. Full history is needed to read the base. No token:
+          # this job runs PR-head code and must hold no secret.
           ref: ${{ github.event.pull_request.head.ref }}
           fetch-depth: 0
-          # Push with the ACTIONS_PUSH PAT (as the other stSoftwareAU repos
-          # do), never GITHUB_TOKEN: runs triggered by a github-actions[bot]
-          # push are held as "action_required", leaving the PR on "workflows
-          # awaiting approval" until someone pushed again. There is no
-          # GITHUB_TOKEN fallback; the guard step above fails the job instead.
-          token: ${{ secrets.ACTIONS_PUSH }}
+          persist-credentials: false
 
       # denoland/setup-deno@v2.0.5
       - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
@@ -101,7 +94,6 @@ jobs:
           BASE_REF: ${{ github.event.pull_request.base.ref }}
         run: |
           set -euo pipefail
-          git fetch --no-tags --prune origin "${BASE_REF}"
           if ./scripts/version-increment.sh --already-bumped \
               --manifest ./Cargo.toml \
               --base-ref "origin/${BASE_REF}"; then
@@ -116,20 +108,104 @@ jobs:
           # only, leaving every external crate pinned where the lock has it.
           cargo update --workspace
 
-      - name: Commit and push the bump
+      - name: Collect the bump as a patch
+        id: collect
+        run: |
+          set -euo pipefail
+          read -ra files <<< "${BUMP_FILES}"
+          if git diff --quiet -- "${files[@]}"; then
+            echo "Versions already bumped on this branch; nothing to push."
+            echo "changed=false" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+          git diff -- "${files[@]}" > "${RUNNER_TEMP}/version-bump.patch"
+          echo "changed=true" >> "${GITHUB_OUTPUT}"
+
+      # actions/upload-artifact@v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: steps.collect.outputs.changed == 'true'
+        with:
+          name: version-bump
+          path: ${{ runner.temp }}/version-bump.patch
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
+
+  push:
+    name: Push the version bump
+    needs: bump
+    if: needs.bump.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # The push authenticates with the ACTIONS_PUSH PAT, not GITHUB_TOKEN, so
+    # this job needs no token permission of its own.
+    permissions:
+      contents: read
+    # This job holds the PAT, so it must never run a script, tool config or
+    # action from the checked-out PR head. It only applies the bump patch, as
+    # data.
+    steps:
+      # Dependabot-triggered runs cannot read Actions secrets, so ACTIONS_PUSH
+      # is empty there unless it is also registered as a Dependabot secret
+      # (`gh secret set ACTIONS_PUSH --app dependabot`). Fail loudly rather
+      # than push the bump with GITHUB_TOKEN, whose runs GitHub holds.
+      - name: Require the ACTIONS_PUSH token
+        env:
+          ACTIONS_PUSH: ${{ secrets.ACTIONS_PUSH }}
+        run: |
+          set -euo pipefail
+          if [ -z "${ACTIONS_PUSH}" ]; then
+            echo "::error::ACTIONS_PUSH is empty: a PAT-backed push is required. Pushing the version bump with GITHUB_TOKEN would leave every run it starts held as action_required. For Dependabot runs, register it with: gh secret set ACTIONS_PUSH --app dependabot"
+            exit 1
+          fi
+
+      # actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          # Check out the PR branch head (not the merge ref) so we can push the
+          # bump back to it.
+          ref: ${{ github.event.pull_request.head.ref }}
+          # Push with the ACTIONS_PUSH PAT (as the other stSoftwareAU repos
+          # do), never GITHUB_TOKEN: runs triggered by a github-actions[bot]
+          # push are held as "action_required", leaving the PR on "workflows
+          # awaiting approval" until someone pushed again. There is no
+          # GITHUB_TOKEN fallback; the guard step above fails the job instead.
+          token: ${{ secrets.ACTIONS_PUSH }}
+          # The git push below needs the token persisted in the clone.
+          persist-credentials: true
+
+      # actions/download-artifact@v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: version-bump
+          path: ${{ runner.temp }}/version-bump
+
+      - name: Apply and commit the bump
+        run: |
+          set -euo pipefail
+          # PR-head code produced this patch, so it is untrusted. --cached applies
+          # it to the index only: nothing from it is written to disk or run.
+          git apply --cached "${RUNNER_TEMP}/version-bump/version-bump.patch"
+          read -ra files <<< "${BUMP_FILES}"
+          allowed="$(printf '%s\n' "${files[@]}")"
+          # --no-renames lists both ends of a rename, so the path it came from
+          # is checked too.
+          staged="$(git diff --cached --no-renames --name-only)"
+          while IFS= read -r path; do
+            if ! grep -qxF -- "${path}" <<< "${allowed}"; then
+              echo "::error::the version bump patch changes '${path}', which is outside BUMP_FILES"
+              exit 1
+            fi
+          done <<< "${staged}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Auto-increment app and package versions (Issues #323, #818)"
+
+      - name: Push the bump
         # Pass untrusted `github` context through env to avoid shell injection
         # in the run script (semgrep run-shell-injection).
         env:
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: |
           set -euo pipefail
-          if git diff --quiet; then
-            echo "Versions already bumped on this branch; nothing to commit."
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/index.html docs/sw.js docs/sw-register.js docs/trend.html
-          git add Cargo.toml Cargo.lock
-          git commit -m "Auto-increment app and package versions (Issues #323, #818)"
           git push origin "HEAD:${HEAD_REF}"
