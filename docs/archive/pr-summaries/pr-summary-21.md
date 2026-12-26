@@ -1,3 +1,6 @@
+> Historical delivery record: #933 removes the AppSec token binding from the
+> explicit ruleset scan. Token behaviour described below reflects the earlier workflow.
+
 ## Summary
 
 Added the Semgrep SAST Scanning GitHub Actions workflow at

@@ -1,3 +1,6 @@
+> Historical delivery record: #933 removes the AppSec token binding from the
+> explicit ruleset scan. Token behaviour described below reflects the earlier workflow.
+
 ## Summary
 
 Pinned the third-party `semgrep/semgrep` container image in
