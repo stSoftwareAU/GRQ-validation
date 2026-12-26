@@ -4,9 +4,8 @@ name: Semgrep
 #
 # Runs the Semgrep `p/default` ruleset on every pull request. The job
 # runs inside the official `semgrep/semgrep` container so the CLI is
-# pre-installed. SEMGREP_APP_TOKEN, when present as a repo/org secret,
-# uploads findings to Semgrep AppSec Platform; without it the scan still
-# runs locally and fails the build on findings.
+# pre-installed. The explicit ruleset scan runs without an AppSec token
+# and fails the build on findings.
 #
 # Third-party actions are pinned to 40-character commit SHAs and the
 # third-party container image is pinned to an immutable sha256 digest to
@@ -54,5 +53,3 @@ jobs:
           persist-credentials: false
       - name: Run Semgrep CI
         run: semgrep ci --config p/default
-        env:
-          SEMGREP_APP_TOKEN: ${{ secrets.SEMGREP_APP_TOKEN }}

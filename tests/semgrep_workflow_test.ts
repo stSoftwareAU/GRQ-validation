@@ -3,16 +3,17 @@
 // Verify the workflow file exists, parses as YAML, declares the expected
 // pull_request trigger, declares read-only contents permission, defines a
 // `semgrep` job that runs in the semgrep/semgrep container and invokes
-// `semgrep ci`, and pins third-party actions to 40-character commit SHAs
-// to satisfy the supply-chain rule.
+// `semgrep ci --config p/default` without an AppSec token, and pins third-party
+// actions to 40-character commit SHAs to satisfy the supply-chain rule.
 
-import { assert, assertEquals, assertMatch } from "@std/assert";
+import { assert, assertEquals, assertMatch, assertThrows } from "@std/assert";
 import { parse as parseYaml } from "@std/yaml";
 import {
   assertActionsPinnedToSha,
   assertPullRequestRunsOnMilestone,
   invokesTool,
   type Workflow,
+  workflowSteps,
 } from "./workflow_assertions.ts";
 
 const WORKFLOW_PATH = ".github/workflows/semgrep.yml";
@@ -177,4 +178,112 @@ Deno.test("Semgrep workflow declares a concurrency group that cancels superseded
     true,
     "concurrency must cancel superseded in-progress runs",
   );
+});
+
+/** The explicit ruleset scan must not inherit an AppSec token. */
+function assertTokenFreeDefaultScan(
+  doc: Workflow & {
+    env?: Record<string, unknown>;
+  },
+): void {
+  const job = doc.jobs?.semgrep;
+  assert(job, "semgrep job must exist");
+  const steps = workflowSteps(doc, "semgrep");
+  assert(
+    invokesTool(steps, "semgrep", {
+      subcommand: "ci",
+      args: ["--config", "p/default"],
+    }),
+    "semgrep job must run semgrep ci --config p/default",
+  );
+  const scopes = [
+    ["workflow", doc.env],
+    ["job", job.env],
+    ...steps.map((step, index) => [`step ${index}`, step.env] as const),
+  ] as const;
+  for (const [scope, env] of scopes) {
+    assert(
+      !env || !Object.hasOwn(env, "SEMGREP_APP_TOKEN"),
+      `${scope} must not bind SEMGREP_APP_TOKEN for the explicit ruleset scan`,
+    );
+  }
+}
+
+Deno.test("Semgrep workflow runs the explicit default scan without a token", async () => {
+  const text = await Deno.readTextFile(WORKFLOW_PATH);
+  assertTokenFreeDefaultScan(parseYaml(text) as Workflow);
+});
+
+const DEFAULT_SCAN_FIXTURES = [
+  "run: semgrep ci --config p/default",
+  "run: |\n          set -euo pipefail\n          semgrep ci --config p/default",
+  "run: |\n          set -euo pipefail\n          semgrep ci \\\n            --config p/default",
+];
+
+Deno.test("Semgrep scan accepts token-free YAML and rejects each token scope", () => {
+  for (const run of DEFAULT_SCAN_FIXTURES) {
+    const text = `
+# SEMGREP_APP_TOKEN in a comment is not a binding.
+env: {SEMGREP_APP_TOKEN_OTHER: unrelated}
+jobs:
+  semgrep:
+    env: {OTHER_TOKEN: unrelated}
+    steps:
+      # Comments and a name do not hide the run block.
+      # The command may span several lines.
+      - name: Default scan
+        ${run}
+        env: {SEMGREP_APP_TOKEN_OTHER: unrelated}
+`;
+    assertTokenFreeDefaultScan(parseYaml(text) as Workflow);
+    for (const scope of ["workflow", "job", "step"]) {
+      for (const value of ["fixture-token", ""]) {
+        const doc = parseYaml(text) as Workflow & {
+          env: Record<string, string>;
+        };
+        const env = scope === "workflow"
+          ? doc.env
+          : scope === "job"
+          ? doc.jobs!.semgrep.env!
+          : doc.jobs!.semgrep.steps![0].env!;
+        env.SEMGREP_APP_TOKEN = value;
+        assertThrows(
+          () => assertTokenFreeDefaultScan(doc),
+          Error,
+          `${
+            scope === "step" ? "step 0" : scope
+          } must not bind SEMGREP_APP_TOKEN`,
+        );
+        delete env.SEMGREP_APP_TOKEN;
+        assertTokenFreeDefaultScan(doc);
+      }
+    }
+  }
+});
+
+Deno.test("Semgrep scan rejects missing jobs and missing explicit default rules", () => {
+  assertThrows(
+    () => assertTokenFreeDefaultScan({}),
+    Error,
+    "semgrep job must exist",
+  );
+  for (
+    const run of [
+      "echo done",
+      "semgrep ci",
+      "semgrep ci --config p/security-audit",
+      "semgrep scan --config p/default",
+    ]
+  ) {
+    const doc = parseYaml(
+      `jobs:\n  semgrep:\n    steps:\n      - run: ${run}`,
+    ) as Workflow;
+    assertThrows(
+      () => assertTokenFreeDefaultScan(doc),
+      Error,
+      "semgrep job must run semgrep ci --config p/default",
+    );
+    doc.jobs!.semgrep.steps = [{ run: "semgrep ci --config p/default" }];
+    assertTokenFreeDefaultScan(doc);
+  }
 });

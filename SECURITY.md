@@ -24,8 +24,8 @@ to open a private advisory on this repository.
 
 The repository ships a [`CODEOWNERS`](.github/CODEOWNERS) file that puts a
 trusted reviewer on its privileged surface. The CI/CD workflows run with
-`id-token: write` and consume non-`GITHUB_TOKEN` secrets (`SEMGREP_APP_TOKEN`,
-`CODECOV_TOKEN`, `GITLEAKS_LICENSE`, `ACTIONS_PUSH`), so `CODEOWNERS` requires a
+`id-token: write` and consume non-`GITHUB_TOKEN` secrets (`CODECOV_TOKEN`,
+`GITLEAKS_LICENSE`, `ACTIONS_PUSH`), so `CODEOWNERS` requires a
 named owner to approve any change under `/.github/workflows/` and
 `/.github/actions/` — raising the bar against the tj-actions / OIDC-theft
 supply-chain attack shape.

@@ -2,7 +2,7 @@
 //
 // This repository runs privileged workflows — the deploy-pages job grants
 // id-token: write, and several workflows consume non-GITHUB_TOKEN secrets
-// (SEMGREP_APP_TOKEN, CODECOV_TOKEN, GITLEAKS_LICENSE, ACTIONS_PUSH). Without a
+// (CODECOV_TOKEN, GITLEAKS_LICENSE, ACTIONS_PUSH). Without a
 // CODEOWNERS rule guarding `.github/workflows/`, a single self-approving account
 // could quietly alter a workflow that runs with those secrets — the tj-actions /
 // OIDC-theft attack shape. These tests verify the repo ships a CODEOWNERS file at
