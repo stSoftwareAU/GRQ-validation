@@ -83,3 +83,14 @@ Install Deno from https://deno.land/ or use your system's package manager.
 
 The server is designed for development and testing purposes. For production
 deployment, consider using a more robust web server like nginx or Apache.
+
+## Deno Outdated workflow checks
+
+`deno_outdated_workflow_test.ts` parses the dependency-update workflow and
+requires its `outdated` job's checkout to set `persist-credentials: false`.
+Fixtures accept explicit `false` and reject `true` or an omitted setting, so
+checkout credentials cannot be re-enabled without failing the check.
+
+```bash
+deno test --allow-read tests/deno_outdated_workflow_test.ts
+```

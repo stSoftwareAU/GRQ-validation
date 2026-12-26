@@ -4,16 +4,102 @@
 // triggers (weekly schedule + workflow_dispatch), defines an `outdated`
 // job that runs `deno outdated --update --latest` and opens a PR, and
 // pins third-party actions to 40-character commit SHAs to satisfy the
-// supply-chain rule.
+// supply-chain rule. Checkout must explicitly disable credential persistence.
 
-import { assert, assertEquals } from "@std/assert";
+import { assert, assertEquals, assertThrows } from "@std/assert";
 import { parse as parseYaml } from "@std/yaml";
 import {
   assertActionsPinnedToSha,
   invokesTool,
+  loadWorkflow,
+  type Workflow,
+  workflowSteps,
 } from "./workflow_assertions.ts";
 
 const WORKFLOW_PATH = ".github/workflows/deno-outdated.yml";
+
+function assertCheckoutCredentialsDisabled(doc: Workflow): void {
+  const checkouts = workflowSteps(doc, "outdated").filter((step) =>
+    step.uses?.startsWith("actions/checkout@")
+  );
+  assert(checkouts.length > 0, "outdated job must check out the repository");
+  for (const checkout of checkouts) {
+    assertEquals(
+      checkout.with?.["persist-credentials"],
+      false,
+      "outdated checkout must set persist-credentials: false",
+    );
+  }
+}
+
+Deno.test("Deno Outdated checkout disables credential persistence", async () => {
+  const { doc } = await loadWorkflow(WORKFLOW_PATH);
+  assertCheckoutCredentialsDisabled(doc);
+});
+
+Deno.test("Deno Outdated checkout credential guard accepts false and rejects unsafe settings", () => {
+  const fixture = (inputs: string) =>
+    parseYaml(`jobs:
+  outdated:
+    steps:
+      - uses: actions/checkout@fixture
+${inputs}`) as Workflow;
+
+  assertCheckoutCredentialsDisabled(
+    fixture("        with:\n          persist-credentials: false\n"),
+  );
+  for (
+    const inputs of [
+      "",
+      "        with: {}\n",
+      "        with:\n          persist-credentials: true\n",
+    ]
+  ) {
+    assertThrows(
+      () => assertCheckoutCredentialsDisabled(fixture(inputs)),
+      Error,
+      "outdated checkout must set persist-credentials: false",
+    );
+  }
+});
+
+Deno.test("Deno Outdated checkout credential guard handles YAML layouts and missing checkouts", () => {
+  for (const value of ["false", "true"]) {
+    const doc = parseYaml(`jobs:
+  outdated:
+    steps:
+      # A multi-line comment must not hide the checkout.
+      # The name and inputs can precede uses.
+      - name: Checkout
+        with: {persist-credentials: ${value}}
+        uses: actions/checkout@fixture
+      - uses: other/action@fixture
+        with: {persist-credentials: true}
+`) as Workflow;
+    if (value === "false") {
+      assertCheckoutCredentialsDisabled(doc);
+    } else {
+      assertThrows(
+        () => assertCheckoutCredentialsDisabled(doc),
+        Error,
+        "outdated checkout must set persist-credentials: false",
+      );
+    }
+  }
+  for (
+    const yaml of [
+      "{}",
+      "jobs: {outdated: {steps: []}}",
+      "jobs: {other: {steps: [{uses: actions/checkout@fixture, with: {persist-credentials: false}}]}}",
+    ]
+  ) {
+    assertThrows(
+      () => assertCheckoutCredentialsDisabled(parseYaml(yaml) as Workflow),
+      Error,
+      "outdated job must check out the repository",
+    );
+  }
+});
 
 Deno.test("Deno Outdated workflow file exists", async () => {
   const stat = await Deno.stat(WORKFLOW_PATH);
