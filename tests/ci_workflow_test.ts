@@ -7,15 +7,19 @@
 // with the workflow token. These tests enforce SHA pinning and basic
 // structural sanity.
 
-import { assert, assertEquals } from "@std/assert";
+import { assert, assertEquals, assertThrows } from "@std/assert";
 import { parse as parseYaml } from "@std/yaml";
 import {
   assertActionsPinnedToSha,
   assertCacheRuntimeSupported,
   assertJobEnvironment,
   branchFilterMatches,
+  invokesTool,
   loadWorkflow,
+  stepIndexInvoking,
   triggerBranches,
+  type Workflow,
+  workflowSteps,
   workflowTriggers,
 } from "./workflow_assertions.ts";
 
@@ -38,8 +42,8 @@ Deno.test("CI workflow pins every action to a 40-char commit SHA", async () => {
 });
 
 // Issue #790: actions/cache v4.x ships the deprecated node20 Actions runtime,
-// force-removed 2026-09-16. Both "Cache dependencies" steps (jobs `test` and
-// `build`) must be annotated with — and, via the SHA the annotation records,
+// force-removed 2026-09-16. Build and tool caches in `test` and `build`
+// must be annotated with — and, via the SHA the annotation records,
 // pinned to — a node24-era release (v5+) so the merge gate keeps working after
 // runtime removal. Mirrors the setup-node guard for Issue #789.
 Deno.test("CI workflow pins actions/cache to a node24-runtime release", async () => {
@@ -372,5 +376,276 @@ Deno.test("multi-line bash run blocks begin with set -euo pipefail", async () =>
       "set -euo pipefail",
       `step "${step}" must start its bash block with set -euo pipefail`,
     );
+  }
+});
+
+// Cache contracts are checked on parsed steps, independent of YAML layout.
+function assertBuildCache(doc: Workflow, job: string, profile: string): void {
+  const steps = workflowSteps(doc, job);
+  const cache = steps.find((step) =>
+    step.uses?.startsWith("actions/cache@") &&
+    String(step.with?.path).split("\n").includes("target")
+  );
+  assert(cache, `${job}: target cache missing`);
+  const prefix = `\${{ runner.os }}-cargo-${profile}-v1-`;
+  const key = String(cache.with?.key);
+  assert(
+    key.startsWith(prefix),
+    `${job}: isolated versioned cache namespace required`,
+  );
+  for (
+    const input of [
+      "**/Cargo.lock",
+      "**/Cargo.toml",
+      "**/*.rs",
+      ".cargo/config.toml",
+    ]
+  ) {
+    assert(key.includes(`'${input}'`), `${job}: cache key must hash ${input}`);
+  }
+  assert(
+    key.includes("hashFiles('**/Cargo.lock')"),
+    `${job}: lockfile must be hashed`,
+  );
+  assert(
+    key.includes("hashFiles('**/Cargo.toml', '**/*.rs', '.cargo/config.toml')"),
+    `${job}: build inputs must be hashed`,
+  );
+  assertEquals(
+    String(cache.with?.["restore-keys"]).trim(),
+    prefix,
+    `${job}: restore prefix must stay within the job namespace`,
+  );
+}
+
+function assertToolCache(
+  doc: Workflow,
+  job: string,
+  tool: string,
+  version: string,
+  subcommand: string,
+): void {
+  const steps = workflowSteps(doc, job);
+  const cacheIndex = steps.findIndex((step) =>
+    step.uses?.startsWith("actions/cache@") &&
+    String(step.with?.path).trim() === `~/.cargo/bin/${tool}`
+  );
+  assert(cacheIndex >= 0, `${tool}: binary cache missing`);
+  const cache = steps[cacheIndex];
+  assertEquals(
+    cache.with?.key,
+    `\${{ runner.os }}-\${{ runner.arch }}-${tool}-${version}-v1`,
+    `${tool}: cache key must pin the tool version and platform`,
+  );
+  assertEquals(
+    cache.with?.["restore-keys"],
+    undefined,
+    `${tool}: must not restore another tool version`,
+  );
+  assert(cache.id, `${tool}: cache output id required`);
+  const installIndex = stepIndexInvoking(steps, "cargo", {
+    subcommand: "install",
+    args: [tool],
+  });
+  assert(
+    installIndex > cacheIndex,
+    `${tool}: install must follow cache restore`,
+  );
+  const install = steps[installIndex];
+  assertEquals(
+    install.if,
+    `steps.${cache.id}.outputs.cache-hit != 'true'`,
+    `${tool}: install only without an exact hit`,
+  );
+  assert(
+    invokesTool([install], "cargo", {
+      subcommand: "install",
+      args: [tool, "--locked", "--version", version],
+    }),
+    `${tool}: retain locked pinned install`,
+  );
+  const generationIndex = stepIndexInvoking(steps, "cargo", { subcommand });
+  assert(
+    generationIndex > installIndex,
+    `${tool}: generation must follow installation`,
+  );
+  assertEquals(
+    steps[generationIndex].if,
+    undefined,
+    `${tool}: generation must run after either hit or miss`,
+  );
+  const nonBlocking = tool === "cargo-tarpaulin" ? true : undefined;
+  for (const step of [install, steps[generationIndex]]) {
+    assertEquals(
+      (step as Record<string, unknown>)["continue-on-error"],
+      nonBlocking,
+      `${tool}: preserve failure policy`,
+    );
+  }
+}
+
+Deno.test("CI caches isolate test and release output and hash build inputs", async () => {
+  const { doc } = await loadWorkflow(WORKFLOW_PATH);
+  assertBuildCache(doc, "test", "test");
+  assertBuildCache(doc, "build", "release");
+  const steps = workflowSteps(doc, "build");
+  const build = steps[
+    stepIndexInvoking(steps, "cargo", {
+      subcommand: "build",
+      args: ["--release", "--locked"],
+    })
+  ];
+  assert(build, "locked release build must remain present");
+  assertEquals(
+    build.if,
+    undefined,
+    "release build must run even on a cache hit",
+  );
+});
+
+for (
+  const [job, tool, version, command] of [
+    ["test", "cargo-tarpaulin", "0.35.4", "tarpaulin"],
+    ["build", "cargo-cyclonedx", "0.5.9", "cyclonedx"],
+  ]
+) {
+  Deno.test(`CI caches ${tool} and generates output on hits and misses`, async () => {
+    const { doc } = await loadWorkflow(WORKFLOW_PATH);
+    assertToolCache(doc, job, tool, version, command);
+  });
+}
+
+Deno.test("build cache validator rejects shared keys, broad restores and missing inputs", async () => {
+  const { doc } = await loadWorkflow(WORKFLOW_PATH);
+  for (const [job, profile] of [["test", "test"], ["build", "release"]]) {
+    assertBuildCache(doc, job, profile);
+    for (
+      const [field, value, message] of [
+        [
+          "key",
+          "${{ runner.os }}-cargo-shared",
+          "isolated versioned cache namespace",
+        ],
+        ["restore-keys", "${{ runner.os }}-cargo-", "restore prefix must stay"],
+        ["path", "~/.cargo/registry", "target cache missing"],
+      ]
+    ) {
+      const invalid = structuredClone(doc);
+      const cache = workflowSteps(invalid, job).find((s) =>
+        s.with?.path?.toString().split("\n").includes("target")
+      )!;
+      cache.with![field] = value;
+      assertThrows(
+        () => assertBuildCache(invalid, job, profile),
+        Error,
+        message,
+      );
+    }
+    for (
+      const input of [
+        "**/Cargo.lock",
+        "**/Cargo.toml",
+        "**/*.rs",
+        ".cargo/config.toml",
+      ]
+    ) {
+      const invalid = structuredClone(doc);
+      const cache = workflowSteps(invalid, job).find((s) =>
+        s.with?.path?.toString().split("\n").includes("target")
+      )!;
+      cache.with!.key = String(cache.with!.key).replace(input, "omitted");
+      assertThrows(
+        () => assertBuildCache(invalid, job, profile),
+        Error,
+        `cache key must hash ${input}`,
+      );
+    }
+  }
+});
+
+Deno.test("tool cache validator accepts YAML layouts and rejects broken cache contracts", async () => {
+  const { text, doc } = await loadWorkflow(WORKFLOW_PATH);
+  // YAML comments, renamed steps and block scalars do not change execution.
+  const wrapped = parseYaml(
+    text.replaceAll(
+      "    - name: Install cargo-",
+      "    # Tool install\n    # after restore\n    - name: Restore missing cargo-",
+    ).replaceAll(
+      "      run: cargo install",
+      "      run: |\n        cargo install",
+    ),
+  ) as Workflow;
+  for (
+    const [job, tool, version, command] of [
+      ["test", "cargo-tarpaulin", "0.35.4", "tarpaulin"],
+      ["build", "cargo-cyclonedx", "0.5.9", "cyclonedx"],
+    ]
+  ) {
+    assertToolCache(wrapped, job, tool, version, command);
+    const check = (invalid: Workflow) =>
+      assertToolCache(invalid, job, tool, version, command);
+    for (
+      const [target, field, value, message] of [
+        ["cache", "key", `\${{ runner.os }}-${tool}-old`, "cache key must pin"],
+        [
+          "cache",
+          "restore-keys",
+          `${tool}-`,
+          "must not restore another tool version",
+        ],
+        ["cache", "path", "~/.cargo/bin/other-tool", "binary cache missing"],
+        ["install", "if", undefined, "install only without an exact hit"],
+        [
+          "install",
+          "if",
+          `steps.${tool}-cache.outputs.cache-hit == 'false'`,
+          "install only without an exact hit",
+        ],
+        [
+          "install",
+          "run",
+          `cargo install ${tool} --version ${version}`,
+          "retain locked pinned install",
+        ],
+        [
+          "install",
+          "run",
+          `cargo install ${tool} --locked --version 9.9.9`,
+          "retain locked pinned install",
+        ],
+        [
+          "generate",
+          "if",
+          `steps.${tool}-cache.outputs.cache-hit != 'true'`,
+          "generation must run after either hit or miss",
+        ],
+        [
+          "generate",
+          "continue-on-error",
+          tool === "cargo-tarpaulin" ? false : true,
+          "preserve failure policy",
+        ],
+      ] as const
+    ) {
+      const invalid = structuredClone(doc);
+      const steps = workflowSteps(invalid, job);
+      const step = target === "cache"
+        ? steps.find((s) => s.id === `${tool}-cache`)!
+        : steps[
+          stepIndexInvoking(steps, "cargo", {
+            subcommand: target === "install" ? "install" : command,
+          })
+        ];
+      const settings = target === "cache"
+        ? step.with!
+        : step as Record<string, unknown>;
+      settings[field] = value;
+      assertThrows(
+        () => check(invalid),
+        Error,
+        message,
+        `${tool} ${target}.${field}`,
+      );
+    }
   }
 });

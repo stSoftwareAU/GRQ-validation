@@ -1157,6 +1157,17 @@ wildcard stops at a `/`, so the earlier `["*"]` filter silently skipped every
 milestone PR and left the gaps to be caught only by the oversized rollup PR into
 `main` (Issue #788, following the same fix for `ci.yml` in Issue #342).
 
+CI's Rust test and release jobs use separate versioned Cargo cache namespaces
+(`cargo-test-v1` and `cargo-release-v1`), including `target`, with job-specific
+restore prefixes. Keys hash `Cargo.lock`, Cargo manifests, Rust sources and
+`.cargo/config.toml` so changed build inputs can save updated output under a
+new immutable key. Cargo still checks and builds the release binary on a hit.
+Separate OS/architecture/version keys cache the `cargo-tarpaulin` 0.35.4 and
+`cargo-cyclonedx` 0.5.9 binaries; their locked installs run only without an exact
+hit. Coverage and SBOM generation still run on a hit. Coverage remains
+non-blocking; release builds and SBOM generation remain blocking. Cache reuse
+and runtime savings need verification on GitHub runners.
+
 ### Workflows
 
 1. **CI** (`ci.yml`) — main continuous integration: build, test, formatting,
