@@ -50,7 +50,7 @@ Deno.test("ci.yml build job does not run cargo update (Issue #124)", async () =>
 
 Deno.test("ci.yml test job builds/tests with --locked to honour Cargo.lock (Issue #124)", async () => {
   const runs = runText(await jobSteps(CI_PATH, "test"));
-  for (const cmd of ["cargo check", "cargo test"]) {
+  for (const cmd of ["cargo clippy", "cargo test"]) {
     const re = new RegExp(`${cmd.replace(/ /g, "\\s+")}[^\\n]*--locked`);
     assert(re.test(runs), `ci.yml test job: \`${cmd}\` must pass --locked`);
   }
@@ -67,8 +67,9 @@ Deno.test("ci.yml release build uses --locked (Issue #124)", async () => {
 // Find the `cargo install <tool>` line within the combined run text. Returns
 // "" when no install line is present, so callers fail with a clear message.
 function installLine(runs: string, tool: string): string {
-  const re = new RegExp(`cargo\\s+install\\s+${tool}\\b`);
-  return runs.split("\n").find((l) => re.test(l)) ?? "";
+  return runs.split("\n").find((l) =>
+    l.match(/cargo\s+install\s+([\w-]+)/)?.[1] === tool
+  ) ?? "";
 }
 
 // Assert the observable supply-chain contract for a tool install: both flags
