@@ -16,8 +16,10 @@ name: Actionlint
 # tarball is pinned to an exact version rather than a mutable tag, matching
 # the digest pinning used elsewhere in this repo (supply-chain hardening,
 # Issue #72). Dependabot's github-actions manager cannot track a plain `run:`
-# download, so the version and checksum below must be bumped by hand together
-# (Issue #903 supersedes the Issue #871 image-tag pin).
+# download, so each downloaded tool's version and checksum below must be bumped
+# by hand together (Issue #903 supersedes the Issue #871 image-tag pin).
+#
+# The job also verifies `actions.lock` with `gh-actions-lock` (Issue #937).
 
 on:
   pull_request:
@@ -115,6 +117,37 @@ jobs:
       # readable.
       - name: Run actionlint
         run: "\"$RUNNER_TEMP/actionlint\" -color"
+      # Issue #937: the lockfile records the actions each workflow uses and the
+      # actions those call in turn. Like actionlint above, the tool is a pinned
+      # release checked against its published sha256; bump both together.
+      - name: Install gh-actions-lock
+        env:
+          ACTIONS_LOCK_VERSION: "0.5.1"
+          ACTIONS_LOCK_SHA256: 94009f287cfcc046ff371824824c203a8a44c981ca2dac344052744897c29c3a
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/gh-actions-lock" \
+            "https://github.com/github/gh-actions-lock/releases/download/v${ACTIONS_LOCK_VERSION}/linux-amd64"
+          echo "${ACTIONS_LOCK_SHA256}  $RUNNER_TEMP/gh-actions-lock" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/gh-actions-lock"
+      # LOCK_EXEMPT workflows pin a dtolnay/rust-toolchain commit that no
+      # upstream branch or tag contains, which cannot be locked. Any other
+      # workflow, new ones included, must be in actions.lock.
+      - name: Verify the actions lockfile
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LOCK_EXEMPT: cargo-audit.yml ci.yml version-bump.yml
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          workflows=()
+          for file in .github/workflows/*.yml .github/workflows/*.yaml; do
+            case " $LOCK_EXEMPT " in
+              *" ${file##*/} "*) echo "::notice file=$file::exempt from actions.lock" ;;
+              *) workflows+=("$file") ;;
+            esac
+          done
+          "$RUNNER_TEMP/gh-actions-lock" --verify "${workflows[@]}"
 
   # Issue #885: always runs, so this check reports a conclusion even when
   # `actionlint` is skipped. Fails unless every needed job succeeded or was skipped.
