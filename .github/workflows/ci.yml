@@ -110,6 +110,16 @@ jobs:
       with:
         components: rustfmt, clippy
         
+    # `.cargo/config.toml` builds with target-cpu=native, and Cargo cannot tell
+    # that restored output came from a different CPU, so key `target` on it.
+    - name: Identify runner CPU features
+      id: cpu
+      run: |
+        set -euo pipefail
+        features=$(rustc -C target-cpu=native --print cfg | sort | sha256sum | cut -d ' ' -f 1)
+        echo "features=$features" >> "$GITHUB_OUTPUT"
+
+    # Separate profiles; source hashes let immutable caches save new build output.
     - name: Cache dependencies
       # actions/cache@v6.1.0
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
@@ -118,9 +128,9 @@ jobs:
           ~/.cargo/registry
           ~/.cargo/git
           target
-        key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+        key: ${{ runner.os }}-cargo-test-v1-${{ steps.cpu.outputs.features }}-${{ hashFiles('**/Cargo.lock') }}-${{ hashFiles('**/Cargo.toml', '**/*.rs', '.cargo/config.toml') }}
         restore-keys: |
-          ${{ runner.os }}-cargo-
+          ${{ runner.os }}-cargo-test-v1-${{ steps.cpu.outputs.features }}-
           
     # Supply-chain quarantine (Issue #124): CI builds the committed, reviewed
     # Cargo.lock rather than running `cargo update` to float every crate to the
@@ -148,13 +158,24 @@ jobs:
     - name: Verify the integration tests are hermetic
       run: ./scripts/check_hermetic_tests.sh
 
+    - name: Cache cargo-tarpaulin
+      id: cargo-tarpaulin-cache
+      # actions/cache@v6.1.0
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: ~/.cargo/bin/cargo-tarpaulin
+        key: ${{ runner.os }}-${{ runner.arch }}-cargo-tarpaulin-0.35.4-v1
+
+    - name: Install cargo-tarpaulin
+      if: steps.cargo-tarpaulin-cache.outputs.cache-hit != 'true'
+      # Keep the tool and its dependency tree pinned on a cache miss.
+      run: cargo install cargo-tarpaulin --locked --version 0.35.4
+      continue-on-error: true
+
+    # Generate fresh output even when the tool cache hits.
     - name: Generate test coverage
-      # Pin the tool to an explicit version with --locked so CI does not
-      # compile and run an arbitrary newest cargo-tarpaulin dependency tree
-      # on each run (Issue #124).
       run: |
         set -euo pipefail
-        cargo install cargo-tarpaulin --locked --version 0.35.4
         cargo tarpaulin --out Xml --output-dir coverage
       continue-on-error: true
       
@@ -193,6 +214,17 @@ jobs:
     # warning), which parses every *.sh before linting and reports parse errors
     # at error level. A separate `bash -n` pass here was redundant and gave the
     # same policy two homes, so it was removed (Issue #791).
+
+    # `.cargo/config.toml` builds with target-cpu=native, and Cargo cannot tell
+    # that restored output came from a different CPU, so key `target` on it.
+    - name: Identify runner CPU features
+      id: cpu
+      run: |
+        set -euo pipefail
+        features=$(rustc -C target-cpu=native --print cfg | sort | sha256sum | cut -d ' ' -f 1)
+        echo "features=$features" >> "$GITHUB_OUTPUT"
+
+    # Separate profiles; source hashes let immutable caches save new build output.
     - name: Cache dependencies
       # actions/cache@v6.1.0
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
@@ -201,23 +233,34 @@ jobs:
           ~/.cargo/registry
           ~/.cargo/git
           target
-        key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+        key: ${{ runner.os }}-cargo-release-v1-${{ steps.cpu.outputs.features }}-${{ hashFiles('**/Cargo.lock') }}-${{ hashFiles('**/Cargo.toml', '**/*.rs', '.cargo/config.toml') }}
         restore-keys: |
-          ${{ runner.os }}-cargo-
+          ${{ runner.os }}-cargo-release-v1-${{ steps.cpu.outputs.features }}-
           
     - name: Build release
       # --locked: build the committed Cargo.lock, never float deps (Issue #124).
       run: cargo build --locked --release
 
+    - name: Cache cargo-cyclonedx
+      id: cargo-cyclonedx-cache
+      # actions/cache@v6.1.0
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: ~/.cargo/bin/cargo-cyclonedx
+        key: ${{ runner.os }}-${{ runner.arch }}-cargo-cyclonedx-0.5.9-v1
+
+    - name: Install cargo-cyclonedx
+      if: steps.cargo-cyclonedx-cache.outputs.cache-hit != 'true'
+      # Keep the tool and its dependency tree pinned on a cache miss.
+      run: cargo install cargo-cyclonedx --locked --version 0.5.9
+
+    # Generate fresh output even when the tool cache hits.
     # SCR-SBOM (Issue #53): generate a machine-readable component inventory
     # alongside the binary so post-disclosure incident triage can answer
     # "did we ship crate X version Y?" in seconds.
     - name: Generate CycloneDX SBOM
       run: |
         set -euo pipefail
-        # Pin the tool to an explicit version with --locked so CI does not
-        # compile an arbitrary newest cargo-cyclonedx tree on each run (#124).
-        cargo install cargo-cyclonedx --locked --version 0.5.9
         cargo cyclonedx --format json
         # cargo-cyclonedx names the SBOM after the package; normalise the
         # path so the upload step always finds it.
