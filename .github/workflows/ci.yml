@@ -110,6 +110,15 @@ jobs:
       with:
         components: rustfmt, clippy
         
+    # `.cargo/config.toml` builds with target-cpu=native, and Cargo cannot tell
+    # that restored output came from a different CPU, so key `target` on it.
+    - name: Identify runner CPU features
+      id: cpu
+      run: |
+        set -euo pipefail
+        features=$(rustc -C target-cpu=native --print cfg | sort | sha256sum | cut -d ' ' -f 1)
+        echo "features=$features" >> "$GITHUB_OUTPUT"
+
     # Separate profiles; source hashes let immutable caches save new build output.
     - name: Cache dependencies
       # actions/cache@v6.1.0
@@ -119,9 +128,9 @@ jobs:
           ~/.cargo/registry
           ~/.cargo/git
           target
-        key: ${{ runner.os }}-cargo-test-v1-${{ hashFiles('**/Cargo.lock') }}-${{ hashFiles('**/Cargo.toml', '**/*.rs', '.cargo/config.toml') }}
+        key: ${{ runner.os }}-cargo-test-v1-${{ steps.cpu.outputs.features }}-${{ hashFiles('**/Cargo.lock') }}-${{ hashFiles('**/Cargo.toml', '**/*.rs', '.cargo/config.toml') }}
         restore-keys: |
-          ${{ runner.os }}-cargo-test-v1-
+          ${{ runner.os }}-cargo-test-v1-${{ steps.cpu.outputs.features }}-
           
     # Supply-chain quarantine (Issue #124): CI builds the committed, reviewed
     # Cargo.lock rather than running `cargo update` to float every crate to the
@@ -205,6 +214,16 @@ jobs:
     # warning), which parses every *.sh before linting and reports parse errors
     # at error level. A separate `bash -n` pass here was redundant and gave the
     # same policy two homes, so it was removed (Issue #791).
+
+    # `.cargo/config.toml` builds with target-cpu=native, and Cargo cannot tell
+    # that restored output came from a different CPU, so key `target` on it.
+    - name: Identify runner CPU features
+      id: cpu
+      run: |
+        set -euo pipefail
+        features=$(rustc -C target-cpu=native --print cfg | sort | sha256sum | cut -d ' ' -f 1)
+        echo "features=$features" >> "$GITHUB_OUTPUT"
+
     # Separate profiles; source hashes let immutable caches save new build output.
     - name: Cache dependencies
       # actions/cache@v6.1.0
@@ -214,9 +233,9 @@ jobs:
           ~/.cargo/registry
           ~/.cargo/git
           target
-        key: ${{ runner.os }}-cargo-release-v1-${{ hashFiles('**/Cargo.lock') }}-${{ hashFiles('**/Cargo.toml', '**/*.rs', '.cargo/config.toml') }}
+        key: ${{ runner.os }}-cargo-release-v1-${{ steps.cpu.outputs.features }}-${{ hashFiles('**/Cargo.lock') }}-${{ hashFiles('**/Cargo.toml', '**/*.rs', '.cargo/config.toml') }}
         restore-keys: |
-          ${{ runner.os }}-cargo-release-v1-
+          ${{ runner.os }}-cargo-release-v1-${{ steps.cpu.outputs.features }}-
           
     - name: Build release
       # --locked: build the committed Cargo.lock, never float deps (Issue #124).

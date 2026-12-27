@@ -382,16 +382,26 @@ Deno.test("multi-line bash run blocks begin with set -euo pipefail", async () =>
 // Cache contracts are checked on parsed steps, independent of YAML layout.
 function assertBuildCache(doc: Workflow, job: string, profile: string): void {
   const steps = workflowSteps(doc, job);
-  const cache = steps.find((step) =>
+  const cacheIndex = steps.findIndex((step) =>
     step.uses?.startsWith("actions/cache@") &&
     String(step.with?.path).split("\n").includes("target")
   );
-  assert(cache, `${job}: target cache missing`);
-  const prefix = `\${{ runner.os }}-cargo-${profile}-v1-`;
+  assert(cacheIndex >= 0, `${job}: target cache missing`);
+  const cache = steps[cacheIndex];
+  const namespace = `\${{ runner.os }}-cargo-${profile}-v1-`;
+  const prefix = `${namespace}\${{ steps.cpu.outputs.features }}-`;
   const key = String(cache.with?.key);
   assert(
-    key.startsWith(prefix),
+    key.startsWith(namespace),
     `${job}: isolated versioned cache namespace required`,
+  );
+  assert(key.startsWith(prefix), `${job}: cache key must identify the CPU`);
+  // target-cpu=native output is only valid on the CPU that built it.
+  const cpuIndex = steps.findIndex((step) => step.id === "cpu");
+  assert(
+    cpuIndex >= 0 && cpuIndex < cacheIndex &&
+      steps[cpuIndex].run?.includes("rustc -C target-cpu=native --print cfg"),
+    `${job}: CPU features must be resolved before the cache restore`,
   );
   for (
     const input of [
@@ -526,7 +536,17 @@ Deno.test("build cache validator rejects shared keys, broad restores and missing
           "${{ runner.os }}-cargo-shared",
           "isolated versioned cache namespace",
         ],
+        [
+          "key",
+          `\${{ runner.os }}-cargo-${profile}-v1-no-cpu`,
+          "cache key must identify the CPU",
+        ],
         ["restore-keys", "${{ runner.os }}-cargo-", "restore prefix must stay"],
+        [
+          "restore-keys",
+          `\${{ runner.os }}-cargo-${profile}-v1-`,
+          "restore prefix must stay",
+        ],
         ["path", "~/.cargo/registry", "target cache missing"],
       ]
     ) {
@@ -541,6 +561,13 @@ Deno.test("build cache validator rejects shared keys, broad restores and missing
         message,
       );
     }
+    const withoutCpu = structuredClone(doc);
+    workflowSteps(withoutCpu, job).find((s) => s.id === "cpu")!.run = "true";
+    assertThrows(
+      () => assertBuildCache(withoutCpu, job, profile),
+      Error,
+      "CPU features must be resolved before the cache restore",
+    );
     for (
       const input of [
         "**/Cargo.lock",

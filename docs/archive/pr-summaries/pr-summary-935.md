@@ -20,6 +20,9 @@ Closes #935
 - Build caches use `cargo-test-v1` and `cargo-release-v1`, with matching
   restore prefixes and hashes of the lockfile, manifests, Rust sources and
   `.cargo/config.toml`. Restored output is still validated by Cargo.
+- Cargo does not notice a CPU change under `target-cpu=native`, so both build
+  cache keys and restore prefixes also carry a hash of the runner's native CPU
+  features (`rustc -C target-cpu=native --print cfg`).
 - Tool keys include OS, architecture, version and a namespace version; no
   fallback prefix can restore another tool version. Installs retain `--locked`
   and versions 0.35.4 / 0.5.9, running when `cache-hit != 'true'`.
