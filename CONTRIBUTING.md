@@ -176,6 +176,30 @@ Secret and SAST scanners must see every change. The Deno suite reads most of the
 tree (`docs/`, `src/`, the workflows and the top-level docs), so a path scope
 would silently skip tests that guard those files.
 
+### Actions lockfile
+
+`.github/workflows/actions.lock` records the commit of every action the locked
+workflows use, including actions those actions call. The `actionlint` job
+verifies it.
+
+After changing a `uses:` line in a locked workflow, or adding a workflow, update
+the lockfile and commit it with the workflow:
+
+```bash
+gh extension install github/gh-actions-lock # once
+gh actions-lock .github/workflows/<file>.yml
+```
+
+Never edit the lockfile by hand, and keep the SHA pins in the workflows.
+Dependabot updates the entries of locked workflows in its own pull requests.
+
+`cargo-audit.yml`, `ci.yml` and `version-bump.yml` are exempt (`LOCK_EXEMPT` in
+`actionlint.yml`): they pin a `dtolnay/rust-toolchain` commit that no upstream
+branch or tag contains, which cannot be locked. Once the pin moves to a commit
+on that action's `master` branch, lock them and remove them from `LOCK_EXEMPT`.
+The action's README says other commits are eventually garbage-collected, and a
+`master` pin also needs an explicit `toolchain: stable` input.
+
 ## Branch protection, review, and commit signing
 
 The repository's governance posture for the default branch (`main`) is recorded

@@ -1217,7 +1217,11 @@ verification on GitHub runners.
     pull request with `actionlint`, catching syntax errors, invalid `${{ }}`
     expressions, unknown runner labels, and — via its bundled `shellcheck`
     integration — shell issues inside `run:` blocks, so workflow regressions
-    fail the build.
+    fail the build. It also runs `gh actions-lock --verify` against
+    `.github/workflows/actions.lock`, which records the actions each workflow
+    uses and the ones those call. `cargo-audit.yml`, `ci.yml` and
+    `version-bump.yml` are not locked yet (see
+    [CONTRIBUTING](CONTRIBUTING.md#actions-lockfile)).
 
 ### Milestone integration branches
 

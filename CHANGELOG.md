@@ -10,6 +10,12 @@ and this project adheres to
 
 ### Added
 
+- An Actions workflow lockfile, `.github/workflows/actions.lock`, verified by
+  the `actionlint` job with a pinned, checksum-verified `gh actions-lock`.
+  `cargo-audit.yml`, `ci.yml` and `version-bump.yml` are exempt until their
+  `dtolnay/rust-toolchain` pin can be locked; CONTRIBUTING says how to update
+  the lockfile (Issue #937).
+
 - `CONTRIBUTING.md` says which failures get a blameless incident review, what it
   records and how to keep it safe for a public repository.
 
