@@ -50,7 +50,7 @@ Deno.test("ci.yml build job does not run cargo update (Issue #124)", async () =>
 
 Deno.test("ci.yml test job builds/tests with --locked to honour Cargo.lock (Issue #124)", async () => {
   const runs = runText(await jobSteps(CI_PATH, "test"));
-  for (const cmd of ["cargo check", "cargo test"]) {
+  for (const cmd of ["cargo clippy", "cargo test"]) {
     const re = new RegExp(`${cmd.replace(/ /g, "\\s+")}[^\\n]*--locked`);
     assert(re.test(runs), `ci.yml test job: \`${cmd}\` must pass --locked`);
   }

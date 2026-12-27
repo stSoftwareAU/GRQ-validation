@@ -164,7 +164,7 @@ Deno.test("build job checkout does not persist credentials", async () => {
 });
 
 // Issue #733: the test job only checks out to build and run the Rust quality
-// checks (cargo fmt/clippy/check/test) — it never pushes back to the repo or
+// checks (cargo fmt/clippy/test) — it never pushes back to the repo or
 // fetches a private submodule, so it does not need the workflow's GITHUB_TOKEN
 // persisted into .git/config. Leaving it there widens the blast radius of any
 // compromised later step (a malicious dependency could read the token from disk
@@ -241,7 +241,7 @@ Deno.test("CI workflow declares a top-level concurrency group", async () => {
 // whose base is a `milestone/**` branch previously bypassed the gate because
 // the workflow triggered only on `main`. The triggers must list both `main`
 // and `milestone/**` for push and pull_request so the test job (cargo
-// fmt/clippy/check/test) runs on milestone PRs too.
+// fmt/clippy/test) runs on milestone PRs too.
 Deno.test("CI workflow triggers on push to main and milestone branches", async () => {
   const text = await Deno.readTextFile(WORKFLOW_PATH);
   const doc = parseYaml(text) as Record<string, unknown>;
@@ -330,6 +330,120 @@ Deno.test("CI workflow no longer runs a redundant bash -n shell-syntax step", as
     ),
     "build job must not run `bash -n` — shellcheck.yml is the single shell-syntax gate",
   );
+});
+
+// Clippy is the only type check (Issue #936). `cargo clippy` performs every
+// check `cargo check` does, so a second step over the same targets only adds
+// runner time. Removing it makes the clippy step load-bearing: it must stay
+// blocking, locked, and cover every target and feature.
+function assertClippyIsOnlyTypeCheck(doc: Workflow): void {
+  // Whole-line shell comments are not commands.
+  const steps = workflowSteps(doc, "test").map((step) => ({
+    ...step,
+    run: step.run?.replace(/^[ \t]*#.*$/gm, ""),
+  }));
+  // Matched as an argument, not a subcommand, so `cargo +stable check` counts.
+  for (const subcommand of ["check", "c"]) {
+    assert(
+      !invokesTool(steps, "cargo", { args: [subcommand] }),
+      `test job must not run \`cargo ${subcommand}\`; clippy already type-checks`,
+    );
+  }
+  const clippy = steps[
+    stepIndexInvoking(steps, "cargo", {
+      subcommand: "clippy",
+      args: ["--locked", "--all-targets", "--all-features", "-D", "warnings"],
+    })
+  ] as Record<string, unknown> | undefined;
+  assert(
+    clippy,
+    "test job must run locked clippy over all targets and features, denying warnings",
+  );
+  assertEquals(clippy.if, undefined, "clippy must run unconditionally");
+  assertEquals(
+    clippy["continue-on-error"],
+    undefined,
+    "clippy must block the job",
+  );
+}
+
+Deno.test("CI test job type-checks once, through clippy", async () => {
+  const { doc } = await loadWorkflow(WORKFLOW_PATH);
+  assertClippyIsOnlyTypeCheck(doc);
+});
+
+Deno.test("clippy-only validator rejects a second type check and a weakened clippy step", async () => {
+  const { doc } = await loadWorkflow(WORKFLOW_PATH);
+  assertClippyIsOnlyTypeCheck(doc);
+
+  const withExtraStep = (run: string): Workflow => {
+    const clone = structuredClone(doc);
+    workflowSteps(clone, "test").push({ name: "Renamed", run });
+    return clone;
+  };
+  for (
+    const run of [
+      "cargo check",
+      "cargo check --locked --all-targets --all-features",
+      "cargo --locked check --all-features",
+      "cargo +stable check",
+      "cargo c --locked",
+      "set -euo pipefail\ncargo check --locked \\\n  --all-targets",
+      "cargo fmt --all && cargo check",
+    ]
+  ) {
+    assertThrows(
+      () => assertClippyIsOnlyTypeCheck(withExtraStep(run)),
+      Error,
+      "clippy already type-checks",
+      run,
+    );
+  }
+  for (
+    const run of [
+      "cargo fmt --all -- --check",
+      "# cargo check used to run here\ncargo fmt --all",
+      "./scripts/check_hermetic_tests.sh",
+    ]
+  ) {
+    assertClippyIsOnlyTypeCheck(withExtraStep(run));
+  }
+
+  const assertRejectsClippy = (
+    mutate: (step: Record<string, unknown>) => void,
+    message: string,
+  ) => {
+    const clone = structuredClone(doc);
+    const steps = workflowSteps(clone, "test");
+    const index = stepIndexInvoking(steps, "cargo", { subcommand: "clippy" });
+    assert(index >= 0, "test job must have a clippy step to mutate");
+    mutate(steps[index] as Record<string, unknown>);
+    assertThrows(
+      () => assertClippyIsOnlyTypeCheck(clone),
+      Error,
+      message,
+    );
+  };
+  for (
+    const flag of [
+      "--locked",
+      "--all-targets",
+      "--all-features",
+      " -- -D warnings",
+    ]
+  ) {
+    assertRejectsClippy((step) => {
+      const run = String(step.run);
+      assert(run.includes(flag), `clippy step must contain ${flag}`);
+      step.run = run.replace(flag, "");
+    }, "test job must run locked clippy");
+  }
+  assertRejectsClippy((step) => {
+    step.if = "false";
+  }, "clippy must run unconditionally");
+  assertRejectsClippy((step) => {
+    step["continue-on-error"] = true;
+  }, "clippy must block the job");
 });
 
 // Multi-line bash run: blocks must fail fast (Issue #73). Without

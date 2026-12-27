@@ -1176,7 +1176,7 @@ verification on GitHub runners.
 1. **CI** (`ci.yml`) — main continuous integration: build, test, formatting,
    linting, and artifact upload. Runs on pushes and pull requests to `main` and
    to `milestone/**` integration branches, so the Rust quality gate
-   (`cargo fmt`/`clippy`/`check`/`test`) also guards milestone PRs. The
+   (`cargo fmt`/`clippy`/`test`) also guards milestone PRs. The
    `deploy-pages` job publishes docs changes from `main` through the `production`
    Environment, whose deployment branch policy permits only `main`. Milestone
    branches never publish the GitHub Pages dashboard. The Environment has no
@@ -1315,7 +1315,7 @@ flowchart TD
 
 The CI pipeline (`ci.yml`) complements this by building the **committed,
 reviewed `Cargo.lock`** rather than floating dependencies: every `cargo`
-build/test/check step runs with `--locked`, so a stale lockfile fails the build
+build/test/clippy step runs with `--locked`, so a stale lockfile fails the build
 instead of silently resolving (and executing the `build.rs` / proc-macros of) a
 freshly-published, unquarantined crate. CI tool installs (`cargo-tarpaulin`,
 `cargo-cyclonedx`, `cargo-audit`) are pinned to explicit versions with
