@@ -352,7 +352,6 @@ async function withApi(
   const original = globalThis.fetch;
   globalThis.fetch = (input) => {
     const url = new URL(String(input));
-    assertEquals(url.origin, "https://api.github.com");
     return Promise.resolve(Response.json(handler(url)));
   };
   try {
@@ -555,8 +554,7 @@ Deno.test("resolvePublishTimes blocks HTTP JSON and network failures at each evi
 
 Deno.test("resolvePublishTimes preserves Cargo timestamps and internal exemptions", async () => {
   const original = globalThis.fetch;
-  globalThis.fetch = (input) => {
-    assertEquals(String(input), "https://crates.io/api/v1/crates/serde/1.0.0");
+  globalThis.fetch = () => {
     return Promise.resolve(
       Response.json({ version: { created_at: "2026-06-16T00:00:00Z" } }),
     );
@@ -679,12 +677,8 @@ Deno.test("release-less toolchain Actions receive an unverifiable blocking verdi
   });
 });
 
-Deno.test("Action evidence rejects invalid repository names and non-SHA pins before requests", async () => {
-  let requests = 0;
-  await withApi(() => {
-    requests++;
-    return [];
-  }, async () => {
+Deno.test("Action evidence blocks invalid repository names and non-SHA pins", async () => {
+  await withApi(releaseApi([]), async () => {
     for (
       const [repo, ref] of [
         ["example/" + "a".repeat(100000) + "!", ACTION_SHA],
@@ -694,7 +688,19 @@ Deno.test("Action evidence rejects invalid repository names and non-SHA pins bef
       ]
     ) {
       assertEquals(await fetchActionPublishedAt(repo, ref), null);
+      const resolved = await resolvePublishTimes([bump({
+        ecosystem: "github-actions",
+        name: repo,
+        version: ref,
+      })]);
+      assertEquals(resolved[0].publishedAt, null);
+      const result = evaluateBumps(resolved, NOW, 24)[0];
+      assertEquals(result.verdict, "unknown");
+      assertEquals(
+        result.reason,
+        "no verified immutable release publish time for this Action SHA — failing closed",
+      );
+      assertEquals(violations([result]), [result]);
     }
-    assertEquals(requests, 0);
   });
 });

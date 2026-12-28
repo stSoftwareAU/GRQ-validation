@@ -107,8 +107,17 @@ flowchart LR
   negatives; comparing base/head yielded no unexpected bumps. Markdown archives
   and TypeScript test files are not workflow YAML inputs.
 - [x] `deno test --allow-read --allow-env tests/bump_quarantine_gate_test.ts tests/bump_quarantine_gate_workflow_test.ts tests/cargo_supply_chain_quarantine_test.ts tests/security_md_quarantine_override_test.ts`
-  passed: 52 tests. Focused format, lint and type checks passed.
-- [x] `timeout 900 ./quality.sh < /dev/null` exited 0, including Rust checks,
+  passed again after the verifier fixes with stdin from `/dev/null`: 52 tests.
+  Focused format, lint and type checks passed.
+- [x] `verifier-floor-scan`: removed the fetch-call counter and assertions on
+  request origin and exact request URL from the added HTTP fixtures. Tests
+  assert caller-observable outcomes: invalid repositories and non-SHA pins
+  return null evidence, resolve to null timestamps, and receive the blocking
+  `unknown` verdict with the immutable-release evidence reason. The Cargo test
+  retains its resolved timestamp and Cargo/internal-dependency verdicts.
+  No request recorder assertions remain in the added tests.
+- [x] Before this test-only verifier fix, `timeout 900 ./quality.sh < /dev/null`
+  exited 0, including Rust checks,
   tests, coverage and release build, plus the full Deno suite, formatting,
   lint and type checks. No budget restriction file was present. The gate's
   automatic Cargo updates were restored afterwards; no Rust source changed.
