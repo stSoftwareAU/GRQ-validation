@@ -10,6 +10,7 @@ import { assert, assertEquals } from "@std/assert";
 import { parse as parseYaml } from "@std/yaml";
 import {
   assertActionsPinnedToSha,
+  assertDenoDependencyCache,
   assertPullRequestRunsOnMilestone,
   invokesTool,
   type Workflow,
@@ -194,4 +195,11 @@ Deno.test("Deno Quality workflow declares a concurrency group that cancels super
     true,
     "concurrency must cancel superseded in-progress runs",
   );
+});
+
+Deno.test("quality caches Deno dependencies before running Deno", async () => {
+  const doc = parseYaml(await Deno.readTextFile(WORKFLOW_PATH)) as Parameters<
+    typeof assertDenoDependencyCache
+  >[0];
+  assertDenoDependencyCache(doc, "quality");
 });

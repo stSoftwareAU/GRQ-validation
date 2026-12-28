@@ -15,7 +15,7 @@
 // one genuine source-text invariant, since it is about the literal `uses:`
 // ref — is deduplicated here so the fix lands in a single place.
 
-import { assert } from "@std/assert";
+import { assert, assertEquals } from "@std/assert";
 import { parse as parseYaml } from "@std/yaml";
 
 export interface WorkflowStep {
@@ -516,4 +516,61 @@ export function assertSetupNodePinned(
     });
   }
   return checked;
+}
+
+/** Require a lockfile-keyed Deno cache before the named job's Deno commands. */
+export function assertDenoDependencyCache(
+  doc: Workflow,
+  jobName: string,
+): void {
+  const job = doc.jobs?.[jobName];
+  assert(job, `${jobName}: job must exist`);
+  assertEquals(
+    job.env?.DENO_DIR,
+    "${{ github.workspace }}/.deno-cache",
+    "job DENO_DIR",
+  );
+  const steps = job.steps ?? [];
+  const setup = stepIndexUsing(steps, "denoland/setup-deno@");
+  assert(setup >= 0, "setup-deno must exist");
+  const cacheIndex = stepIndexUsing(steps, "actions/cache@");
+  assert(cacheIndex >= 0, "Deno cache must exist");
+  assertEquals(
+    cacheIndex,
+    setup + 1,
+    "cache must immediately follow setup-deno",
+  );
+  const cache = steps[cacheIndex];
+  assertEquals(cache.if, undefined, "cache must be unconditional");
+  assertEquals(
+    cache.with?.path,
+    "${{ env.DENO_DIR }}",
+    "cache path must use DENO_DIR",
+  );
+  assertEquals(
+    cache.with?.key,
+    "deno-${{ runner.os }}-${{ hashFiles('deno.lock') }}",
+    "cache key must hash deno.lock",
+  );
+  assertEquals(
+    String(cache.with?.["restore-keys"]).trim(),
+    "deno-${{ runner.os }}-",
+    "cache restore prefix",
+  );
+  assert(
+    steps.some((step) => invokesTool([step], "deno")),
+    "job must invoke Deno",
+  );
+  steps.forEach((step, index) => {
+    if (index === cacheIndex || invokesTool([step], "deno")) {
+      assertEquals(
+        step.env?.DENO_DIR ?? job.env?.DENO_DIR,
+        job.env?.DENO_DIR,
+        "effective DENO_DIR must match cache",
+      );
+    }
+    if (invokesTool([step], "deno")) {
+      assert(index > cacheIndex, "cache must precede Deno commands");
+    }
+  });
 }
