@@ -9,8 +9,8 @@ one agent provider.
 
 ## This attempt
 
-- 2026-12-28T08:51:45Z — execute was parked at the host disk floor after 495s; 0
-  uncommitted file(s) preserved; 2 commit(s) added to the branch
+- 2026-12-28T15:45:35Z — execute was parked at the host disk floor after 432s; 0
+  uncommitted file(s) preserved; 4 commit(s) added to the branch
 - Branch: `issue-943-quality-sh-floats-every-crate-with-cargo-update-an`
 - Wind-down notice: not delivered — the interruption arrived without warning
 
@@ -23,22 +23,32 @@ a blocker it reported.
 
 Commits this run added to the branch, newest first:
 
-- Record validation and security evidence for #943
-- Honour Cargo.lock throughout the quality gate (#943)
+- Merge remote-tracking branch 'origin/main' into
+  issue-943-quality-sh-floats-every-crate-with-cargo-update-an
+- Refresh verified regression and gate evidence for #943
+- Daily market data + embargoed score promotion for 2026-12-28
+- Auto commit models
 
 The working tree was clean at the interruption — the work above is already
 committed on this branch.
 
 ## What remains
 
-The run was interrupted after 495s, so it never reported completion: whatever
+The run was interrupted after 432s, so it never reported completion: whatever
 the issue still asks for beyond the changes above is outstanding.
 
 Diff `issue-943-quality-sh-floats-every-crate-with-cargo-update-an` against its
-base branch to see the 2 commit(s) and 0 preserved file(s) named above, continue
+base branch to see the 4 commit(s) and 0 preserved file(s) named above, continue
 from them, and do not revert them unless they are wrong.
 
 The closing deliverables are outstanding too unless the list above names them:
 completion reads `docs/archive/pr-summaries/pr-summary-943.md` — with its
 `## Acceptance Criteria` closure block when the issue states criteria — and a
 run that finishes without it fails at the gate however complete the code is.
+
+## Previous attempts
+
+Earlier runs on this issue were interrupted too:
+
+- 2026-12-28T08:51:45Z — execute was parked at the host disk floor after 495s; 0
+  uncommitted file(s) preserved; 2 commit(s) added to the branch
