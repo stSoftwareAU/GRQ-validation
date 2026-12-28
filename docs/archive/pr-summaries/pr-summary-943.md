@@ -29,7 +29,7 @@ and validator coverage, and updated the contributor/test commands. Closes #943.
 
 ### Undiscoverable Facts
 
-- Intent revalidation: review — reviewed main@385944fb021b — since 2026-12-25T15:15:50Z (issue opened) — 12 overlapping, 0 cited by an owner, 0 delivered by this issue — INCOMPLETE: `build.rs` is named without a directory and is not a file at the root of main, so it was not checked; `ci.yml` is named without a directory and is not a file at the root of main, so it was not checked
+- Intent revalidation: review — reviewed main@b2c2390f0b02 — since 2026-12-25T15:15:50Z (issue opened) — 12 overlapping, 0 cited by an owner, 0 delivered by this issue — INCOMPLETE: `build.rs` is named without a directory and is not a file at the root of main, so it was not checked; `ci.yml` is named without a directory and is not a file at the root of main, so it was not checked
 - Classification: **actionable**. Read the listed commits and associated PRs:
   ee1530e95423/#967, 74f2dfd0561c/#965, 69d7cae438bd/#962,
   e56b8a55b1e4/#953, b296fcb7e9c6/#952, bc10b4cbf9f3/#948,
@@ -40,8 +40,11 @@ and validator coverage, and updated the contributor/test commands. Closes #943.
   no repository build.rs or INTENT.md exists; INTENT.md contents returned 404.
   The actual .github/workflows/ci.yml history contains the six listed CI
   commits, and its current tarpaulin install pins 0.35.4. No intervening commit
-  touches quality.sh. Graft tools were not exposed.
-- The full gate installed tarpaulin successfully but coverage parsing failed
+  touches quality.sh. Recovered 150 commits of history: the merge base is
+  385944fb021b; e9f7ecd9 and 161daf31 hold the checkpointed implementation
+  and evidence, while newer main changes are data-only. Graft tools were not
+  exposed. No delegation or independent-review verdict is claimed.
+- This run's full gate installed tarpaulin successfully but coverage parsing failed
   with Rust 1.99.1: `consistency check for reading counts failed`, followed by
   `parser failure: Nom(Satisfy)`. This separate compatibility fault is tracked
   in #970; the gate continued under its existing optional-coverage policy.
@@ -50,8 +53,10 @@ and validator coverage, and updated the contributor/test commands. Closes #943.
 
 CLI/build validation change; no visual surface changed.
 
+Security finding: `SEC-176e982c33b6` (CWE-829). Security regression identifier:
+
 `tests/quality_cargo_lock_test.ts::quality.sh honours Cargo.lock with installed and missing coverage tools`
-failed against unchanged main production code, recording an unexpected
+failed in this run against `origin/main@b2c2390f0b02` production scripts, recording an unexpected
 `update` invocation, then passed after the fix.
 
 The original trigger is closed with no trivial equivalent bypass in the quality
@@ -91,8 +96,8 @@ flowchart LR
   YAML block commands, continuation lines, comment blocks, renamed steps,
   missing permissions, narrower test selection, comments and echo lookalikes.
   Existing assertions and supply-chain tests were preserved.
-- [x] Workflow-validator corpus: .github/workflows/deno-quality.yml on base fails
-  the new permission regression, head passes. Reviewed fixtures show 0 false
+- [x] Workflow-validator corpus: .github/workflows/deno-quality.yml on current main fails
+  the executed permission regression, head passes. Reviewed fixtures show 0 false
   positives and 0 false negatives. Archive Markdown and test source are not
   inputs to this YAML-job validator. No shared matcher was changed.
 - [x] `deno test --allow-read --allow-write --allow-run=/bin/bash tests/quality_cargo_lock_test.ts tests/cargo_supply_chain_quarantine_test.ts tests/deno_quality_workflow_test.ts tests/hermetic_test_gate_test.ts`
@@ -100,8 +105,9 @@ flowchart LR
 - [x] Deno fmt --check, lint and check on both changed test files passed.
   Bash syntax, actionlint on the changed workflow and git diff --check passed.
 - [x] Read the run budget (no restriction file), then ran
-  `timeout 900 ./quality.sh < /dev/null`: exit 0, including Rust checks/tests,
-  release compilation and Deno tests/format/lint/check. Coverage parsing failed
+  `timeout 1200 ./quality.sh < /dev/null`: exit 0 in this run, including Rust checks/tests,
+  release compilation and Deno tests/format/lint/check (1,769 tests passed,
+  79 steps, zero failures). Coverage parsing failed
   as recorded above; the existing Markdown lint subprocess check also reported
   its permission-based skip. Neither is claimed as a passing check here.
 - [x] Cargo.lock and deno.lock remained unchanged. Documentation sweep covered
@@ -115,5 +121,6 @@ Used native Deno tests, formatting, lint and type checks without Node tooling.
 ## Remaining Checks and Risk
 
 Not performed: push/PR creation (assigned to the completion phase), GitHub CI
-execution or macOS runtime validation. Coverage generation remains unavailable
+execution, macOS runtime validation or the permission-skipped repository Markdown
+lint subprocess. Other local checks skipped: none. Coverage generation remains unavailable
 in this observed Rust/tool combination (#970); installed tools remain trusted.
