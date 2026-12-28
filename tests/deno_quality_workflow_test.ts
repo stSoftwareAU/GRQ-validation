@@ -6,14 +6,16 @@
 // with coverage uploaded to Codecov, and pins third-party actions
 // to 40-character commit SHAs to satisfy the supply-chain rule.
 
-import { assert, assertEquals } from "@std/assert";
+import { assert, assertEquals, assertThrows } from "@std/assert";
 import { parse as parseYaml } from "@std/yaml";
 import {
   assertActionsPinnedToSha,
   assertDenoDependencyCache,
   assertPullRequestRunsOnMilestone,
+  commandSegments,
   invokesTool,
   type Workflow,
+  workflowSteps,
 } from "./workflow_assertions.ts";
 
 const WORKFLOW_PATH = ".github/workflows/deno-quality.yml";
@@ -202,4 +204,95 @@ Deno.test("quality caches Deno dependencies before running Deno", async () => {
     typeof assertDenoDependencyCache
   >[0];
   assertDenoDependencyCache(doc, "quality");
+});
+
+// The executable quality-gate regression must run, rather than skip for permissions.
+function assertQualityRegressionPermissions(doc: Workflow): void {
+  assert(
+    invokesTool(
+      workflowSteps(doc, "quality").flatMap((step) =>
+        commandSegments(step.run ?? "").filter((run) =>
+          run.startsWith("deno ") || run.startsWith("deno\t")
+        ).map((run) => ({ run }))
+      ),
+      "deno",
+      {
+        subcommand: "test",
+        args: [
+          "--allow-read",
+          "--allow-write",
+          "--allow-run=/bin/bash",
+          "tests/*.ts",
+        ],
+      },
+    ),
+    "quality tests must include the executable regression with read/write/bash permissions",
+  );
+}
+
+Deno.test("Deno Quality runs the executable quality regression with required permissions", async () => {
+  const doc = parseYaml(await Deno.readTextFile(WORKFLOW_PATH)) as Workflow;
+  assertQualityRegressionPermissions(doc);
+});
+
+Deno.test("quality regression permission validator accepts wrapped commands and rejects omissions", () => {
+  const command =
+    "deno test --allow-read --allow-write --allow-run=/bin/bash tests/*.ts";
+  const fixture = (run: string) =>
+    parseYaml(`jobs:
+  quality:
+    steps:
+      # Executable regression
+      # independent of the display name
+      - name: Run validation
+        run: |
+          ${run}
+`) as Workflow;
+  assertQualityRegressionPermissions(fixture(command));
+  assertQualityRegressionPermissions(
+    fixture(
+      "deno test tests/*.ts --allow-run=/bin/bash --allow-write --allow-read",
+    ),
+  );
+  assertQualityRegressionPermissions(
+    fixture(
+      command.replace(
+        " --allow-write",
+        " " + "\\" + "\n          --allow-write",
+      ),
+    ),
+  );
+  for (
+    const missing of [
+      "--allow-read",
+      "--allow-write",
+      "--allow-run=/bin/bash",
+      "tests/*.ts",
+    ]
+  ) {
+    assertThrows(
+      () =>
+        assertQualityRegressionPermissions(
+          fixture(command.replace(missing, "")),
+        ),
+      Error,
+      "quality tests must include the executable regression",
+    );
+  }
+  for (
+    const lookalike of [
+      `# ${command}`,
+      command.replace("deno test", "echo deno test"),
+      command.replace(
+        "tests/*.ts",
+        "tests/cargo_supply_chain_quarantine_test.ts",
+      ),
+    ]
+  ) {
+    assertThrows(
+      () => assertQualityRegressionPermissions(fixture(lookalike)),
+      Error,
+      "quality tests must include the executable regression",
+    );
+  }
 });

@@ -1492,7 +1492,7 @@ cargo test
 cargo test test_name
 
 # Run the Deno test suite (dashboard / workflow tests)
-deno test --allow-read tests/
+deno test --allow-read --allow-write --allow-run=/bin/bash tests/
 
 # Verify the market-data/dividend tests stayed hermetic (also run by CI)
 ./scripts/check_hermetic_tests.sh

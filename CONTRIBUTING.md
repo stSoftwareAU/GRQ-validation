@@ -89,7 +89,7 @@ cargo test
 cargo test test_name
 
 # Run the Deno test suite (dashboard / workflow tests)
-deno test --allow-read tests/
+deno test --allow-read --allow-write --allow-run=/bin/bash tests/
 
 # Verify the market-data/dividend tests stayed hermetic (also run by CI)
 ./scripts/check_hermetic_tests.sh
@@ -126,6 +126,12 @@ build, and the Deno format/lint/check/test steps:
 ```bash
 ./quality.sh
 ```
+
+Validation honours the committed `Cargo.lock`: dependency-resolving Cargo
+commands use `--locked`, and a missing coverage tool is installed as
+`cargo install cargo-tarpaulin --locked --version 0.35.4`, matching CI. Dependency upgrades
+happen separately through reviewed dependency-update pull requests, rather than
+during validation.
 
 Keep running `./quality.sh` until it passes cleanly. On unattended machines,
 redirect stdin to avoid hangs: `./quality.sh < /dev/null`.
