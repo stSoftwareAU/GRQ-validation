@@ -42,7 +42,7 @@ Deno.test("CI workflow pins every action to a 40-char commit SHA", async () => {
 });
 
 // Issue #790: actions/cache v4.x ships the deprecated node20 Actions runtime,
-// force-removed 2026-09-16. Build and tool caches in `test` and `build`
+// force-removed 2026-09-16. Build and tool caches in `test`, `coverage` and `build`
 // must be annotated with — and, via the SHA the annotation records,
 // pinned to — a node24-era release (v5+) so the merge gate keeps working after
 // runtime removal. Mirrors the setup-node guard for Issue #789.
@@ -493,6 +493,232 @@ Deno.test("multi-line bash run blocks begin with set -euo pipefail", async () =>
   }
 });
 
+// Coverage must not sit anywhere on the release build's dependency path.
+function assertIndependentCoverage(doc: Workflow): void {
+  const jobs = doc.jobs!;
+  const coverage = jobs.coverage;
+  assert(coverage, "coverage job must exist");
+  const needs = (job: string) => {
+    const value = jobs[job].needs;
+    return typeof value === "string" ? [value] : value ?? [];
+  };
+  assertEquals(
+    needs("coverage"),
+    ["check-changes"],
+    "coverage depends only on change detection",
+  );
+  assertEquals(
+    needs("test"),
+    ["check-changes"],
+    "test depends only on change detection",
+  );
+  assertEquals(
+    needs("check-changes"),
+    [],
+    "change detection must be independent",
+  );
+  assertEquals(
+    needs("build").sort(),
+    ["check-changes", "test"],
+    "build waits only for changes and tests",
+  );
+  assertEquals(
+    coverage.if,
+    jobs.test.if,
+    "coverage must match test eligibility",
+  );
+  assertEquals(
+    coverage["timeout-minutes"],
+    30,
+    "coverage has a 30-minute timeout",
+  );
+  assertEquals(
+    coverage.permissions,
+    { contents: "read" },
+    "coverage is read-only",
+  );
+  assertEquals(coverage["runs-on"], "ubuntu-latest", "coverage runs on Linux");
+  const steps = workflowSteps(doc, "coverage");
+  const checkout = steps.findIndex((s) =>
+    s.uses?.startsWith("actions/checkout@")
+  );
+  const toolchain = steps.findIndex((s) =>
+    s.uses?.startsWith("dtolnay/rust-toolchain@")
+  );
+  const cpu = steps.findIndex((s) => s.id === "cpu");
+  assert(
+    checkout >= 0 && toolchain > checkout && cpu > toolchain,
+    "coverage needs checkout and Rust before CPU detection",
+  );
+  assertEquals(
+    steps[checkout].with?.["persist-credentials"],
+    false,
+    "coverage checkout must not persist credentials",
+  );
+  assertBuildCache(doc, "coverage", "coverage");
+  assertToolCache(doc, "coverage", "cargo-tarpaulin", "0.35.4", "tarpaulin");
+  const generation = stepIndexInvoking(steps, "cargo", {
+    subcommand: "tarpaulin",
+    args: ["--out", "Xml", "--output-dir", "coverage"],
+  });
+  const uploadIndex = steps.findIndex((s) =>
+    s.uses?.startsWith("codecov/codecov-action@")
+  );
+  assert(
+    generation >= 0 && uploadIndex > generation,
+    "upload follows XML coverage generation",
+  );
+  const upload = steps[uploadIndex] as Record<string, unknown>;
+  assertEquals(
+    upload["continue-on-error"],
+    true,
+    "coverage upload is non-blocking",
+  );
+  assertEquals(
+    steps[uploadIndex].with?.fail_ci_if_error,
+    false,
+    "Codecov errors are non-blocking",
+  );
+  assertEquals(
+    steps[uploadIndex].with?.file,
+    "./coverage/cobertura.xml",
+    "upload generated report",
+  );
+  const testSteps = workflowSteps(doc, "test");
+  assert(
+    !invokesTool(testSteps, "cargo", { args: ["cargo-tarpaulin"] }) &&
+      !invokesTool(testSteps, "cargo", { subcommand: "tarpaulin" }) &&
+      !testSteps.some((s) => s.uses?.startsWith("codecov/codecov-action@")),
+    "coverage work must leave test",
+  );
+  assertEquals(
+    (jobs.test as Record<string, unknown>).name,
+    "Test and Quality Checks",
+    "keep required status name",
+  );
+  for (const subcommand of ["fmt", "clippy", "test"]) {
+    assert(
+      invokesTool(testSteps, "cargo", { subcommand }),
+      `test retains cargo ${subcommand}`,
+    );
+  }
+  assert(
+    invokesTool(testSteps, "./scripts/check_hermetic_tests.sh"),
+    "test retains hermetic gate",
+  );
+}
+
+Deno.test("coverage runs independently of the release build", async () => {
+  const { doc } = await loadWorkflow(WORKFLOW_PATH);
+  assertIndependentCoverage(doc);
+});
+
+Deno.test("coverage validator accepts YAML layouts and rejects serialisation or unsafe setup", async () => {
+  const { text } = await loadWorkflow(WORKFLOW_PATH);
+  const wrapped = parseYaml(
+    text.replace("needs: check-changes", "needs: [check-changes]")
+      .replace(
+        "needs: [check-changes, test]",
+        "needs:\n      - check-changes\n      - test",
+      )
+      .replaceAll(
+        "      run: cargo install",
+        "      run: |\n        cargo install",
+      )
+      .replaceAll(
+        "    - name: Checkout code",
+        "    # Independent checkout\n    # without credentials\n    - name: Renamed checkout",
+      ),
+  ) as Workflow;
+  assertIndependentCoverage(wrapped);
+  for (
+    const [job, field, value, message] of [
+      ["coverage", "needs", ["check-changes", "test"], "coverage depends only"],
+      ["test", "needs", ["check-changes", "coverage"], "test depends only"],
+      [
+        "check-changes",
+        "needs",
+        "coverage",
+        "change detection must be independent",
+      ],
+      [
+        "build",
+        "needs",
+        ["check-changes", "test", "coverage"],
+        "build waits only",
+      ],
+      ["coverage", "if", "true", "coverage must match test eligibility"],
+      ["coverage", "runs-on", "windows-latest", "coverage runs on Linux"],
+      [
+        "coverage",
+        "timeout-minutes",
+        undefined,
+        "coverage has a 30-minute timeout",
+      ],
+      [
+        "coverage",
+        "permissions",
+        { contents: "write" },
+        "coverage is read-only",
+      ],
+      ["test", "name", "Renamed", "keep required status name"],
+    ] as const
+  ) {
+    const invalid = structuredClone(wrapped);
+    (invalid.jobs![job] as Record<string, unknown>)[field] = value;
+    assertThrows(() => assertIndependentCoverage(invalid), Error, message);
+  }
+  for (
+    const [prefix, field, value, message] of [
+      ["actions/checkout@", "with", {}, "must not persist credentials"],
+      [
+        "dtolnay/rust-toolchain@",
+        "uses",
+        "other/tool@sha",
+        "needs checkout and Rust",
+      ],
+      [
+        "codecov/codecov-action@",
+        "continue-on-error",
+        false,
+        "upload is non-blocking",
+      ],
+      ["codecov/codecov-action@", "with", {
+        file: "./coverage/cobertura.xml",
+        fail_ci_if_error: true,
+      }, "Codecov errors are non-blocking"],
+      ["codecov/codecov-action@", "with", {
+        file: "wrong.xml",
+        fail_ci_if_error: false,
+      }, "upload generated report"],
+    ] as const
+  ) {
+    const invalid = structuredClone(wrapped);
+    const step = workflowSteps(invalid, "coverage").find((s) =>
+      s.uses?.startsWith(prefix)
+    )!;
+    (step as Record<string, unknown>)[field] = value;
+    assertThrows(() => assertIndependentCoverage(invalid), Error, message);
+  }
+  const withoutGeneration = structuredClone(wrapped);
+  const generation = workflowSteps(withoutGeneration, "coverage").find((s) =>
+    invokesTool([s], "cargo", { subcommand: "tarpaulin" })
+  )!;
+  generation.run = "cargo tarpaulin --out Html --output-dir coverage";
+  assertThrows(
+    () => assertIndependentCoverage(withoutGeneration),
+    Error,
+    "upload follows XML coverage generation",
+  );
+  const serial = structuredClone(wrapped);
+  workflowSteps(serial, "test").push({ run: "cargo tarpaulin --out Xml" });
+  assertThrows(
+    () => assertIndependentCoverage(serial),
+    Error,
+    "coverage work must leave test",
+  );
+});
+
 // Cache contracts are checked on parsed steps, independent of YAML layout.
 function assertBuildCache(doc: Workflow, job: string, profile: string): void {
   const steps = workflowSteps(doc, job);
@@ -608,10 +834,11 @@ function assertToolCache(
   }
 }
 
-Deno.test("CI caches isolate test and release output and hash build inputs", async () => {
+Deno.test("CI caches isolate test, coverage and release output and hash build inputs", async () => {
   const { doc } = await loadWorkflow(WORKFLOW_PATH);
   assertBuildCache(doc, "test", "test");
   assertBuildCache(doc, "build", "release");
+  assertBuildCache(doc, "coverage", "coverage");
   const steps = workflowSteps(doc, "build");
   const build = steps[
     stepIndexInvoking(steps, "cargo", {
@@ -629,7 +856,7 @@ Deno.test("CI caches isolate test and release output and hash build inputs", asy
 
 for (
   const [job, tool, version, command] of [
-    ["test", "cargo-tarpaulin", "0.35.4", "tarpaulin"],
+    ["coverage", "cargo-tarpaulin", "0.35.4", "tarpaulin"],
     ["build", "cargo-cyclonedx", "0.5.9", "cyclonedx"],
   ]
 ) {
@@ -641,7 +868,12 @@ for (
 
 Deno.test("build cache validator rejects shared keys, broad restores and missing inputs", async () => {
   const { doc } = await loadWorkflow(WORKFLOW_PATH);
-  for (const [job, profile] of [["test", "test"], ["build", "release"]]) {
+  for (
+    const [job, profile] of [["test", "test"], ["build", "release"], [
+      "coverage",
+      "coverage",
+    ]]
+  ) {
     assertBuildCache(doc, job, profile);
     for (
       const [field, value, message] of [
@@ -718,7 +950,7 @@ Deno.test("tool cache validator accepts YAML layouts and rejects broken cache co
   ) as Workflow;
   for (
     const [job, tool, version, command] of [
-      ["test", "cargo-tarpaulin", "0.35.4", "tarpaulin"],
+      ["coverage", "cargo-tarpaulin", "0.35.4", "tarpaulin"],
       ["build", "cargo-cyclonedx", "0.5.9", "cyclonedx"],
     ]
   ) {

@@ -1157,10 +1157,10 @@ wildcard stops at a `/`, so the earlier `["*"]` filter silently skipped every
 milestone PR and left the gaps to be caught only by the oversized rollup PR into
 `main` (Issue #788, following the same fix for `ci.yml` in Issue #342).
 
-CI's Rust test and release jobs use separate versioned Cargo cache namespaces
-(`cargo-test-v1` and `cargo-release-v1`), including `target`, with job-specific
-restore prefixes. Both the keys and the restore prefixes include a hash of the
-runner's native CPU features, because `.cargo/config.toml` builds with
+CI's Rust test, coverage and release jobs use separate versioned Cargo cache
+namespaces (`cargo-test-v1`, `cargo-coverage-v1` and `cargo-release-v1`), including
+`target`, with job-specific restore prefixes. Both the keys and restore prefixes
+include a hash of the runner's native CPU features, because `.cargo/config.toml` builds with
 `target-cpu=native` and that output can fault on another CPU. Keys also hash
 `Cargo.lock`, Cargo manifests, Rust sources and `.cargo/config.toml` so changed
 build inputs can save updated output under a new immutable key. Cargo still
@@ -1170,6 +1170,22 @@ their locked installs run only without an exact hit. Coverage and SBOM
 generation still run on a hit. Coverage remains non-blocking; release builds and
 SBOM generation remain blocking. Cache reuse and runtime savings need
 verification on GitHub runners.
+
+For eligible Rust-changing runs, `test` (still named **Test and Quality Checks**)
+and `coverage` start after `check-changes`. The release build waits for
+`check-changes` and `test`, so coverage installation, generation and upload no
+longer delay it through job dependencies. Coverage has its own checkout,
+toolchain and 30-minute timeout. Separate compilation may increase runner
+minutes in exchange for allowing release builds to start earlier; no measured
+speed-up is claimed.
+
+```mermaid
+flowchart LR
+    changes[check-changes] --> test[Test and Quality Checks]
+    changes --> coverage[Test Coverage]
+    changes --> build[Build Release]
+    test --> build
+```
 
 ### Workflows
 
