@@ -2,9 +2,10 @@ name: ShellCheck
 
 # The `*` glob matches a single path segment and NOT `/`, so `["*"]` alone
 # skips PRs whose base is a `milestone/<slug>` branch. `milestone/**` is listed
-# explicitly so milestone integration PRs and pushes are scanned too — this is
-# the shell-syntax gate that ci.yml's removed `bash -n` step used to provide on
-# those branches (Issue #791; broader nine-workflow fix tracked in Issue #788).
+# explicitly for milestone integration PRs and eligible pushes. Pushes also
+# require a shell-script or workflow path match below. This is the shell-syntax
+# gate that ci.yml's removed `bash -n` step provided on those branches
+# (Issue #791; broader nine-workflow fix tracked in Issue #788).
 on:
   pull_request:
     # Draft PRs are work in progress (owner, 2026-10-23): CI runs
@@ -12,7 +13,8 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     branches: ["*", "milestone/**"]
   push:
-    branches: [main, master, "milestone/**"]
+    branches: ["milestone/**"]
+    paths: ["**.sh", ".github/workflows/shellcheck.yml"]
 
 # Cancel superseded runs (Issue #139): rapid pushes to the same ref otherwise
 # queue redundant scans that each hold a runner. Keying on workflow + ref with
@@ -26,6 +28,8 @@ permissions:
 
 jobs:
   shellcheck:
+    permissions:
+      contents: read
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 10
