@@ -9,14 +9,14 @@ behaviour changes, a freshly-hijacked crate or Action release could be
 auto-proposed inside the window the project intends to enforce — exactly the
 dormant-republish / hijacked-publish attack the quarantine exists to blunt.
 
-This change adds a deterministic, attacker-unbypassable backstop that mirrors
+This change added a deterministic backstop intended to mirror
 the Deno ecosystem's existing `--minimum-dependency-age=P1D` gate:
 
 - **`helpers/bump_quarantine_gate.ts`** — a native Deno gate. On a
   dependency-bump PR it computes which external Cargo crates (via `Cargo.lock`)
   and GitHub Actions (via `uses:` refs) changed against the base branch,
   fetches each one's upstream publish time (crates.io `created_at` / the
-  GitHub commit date), and **fails closed** when a bump is younger than
+  GitHub commit date at that revision), and **fails closed** when a bump is younger than
   `VIBE_BUMP_QUARANTINE_HOURS` (default 24h) or its age cannot be verified.
   Internal `stSoftwareAU/*` dependencies bypass the quarantine and update
   immediately.
@@ -27,6 +27,11 @@ the Deno ecosystem's existing `--minimum-dependency-age=P1D` gate:
   primary, native quarantine.
 
 Closes #193.
+
+The Action commit-date evidence above was superseded by #942: the gate now
+requires a published immutable release whose tag resolves to the pinned SHA and
+uses its `published_at`. Release-less or mutable-only Actions are unverifiable
+and block the bump; commit dates cannot establish release age.
 
 ## Evidence
 

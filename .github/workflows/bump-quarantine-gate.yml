@@ -2,9 +2,10 @@ name: Dependency Quarantine Gate
 
 # Deterministic supply-chain backstop for the Cargo and GitHub Actions
 # ecosystems (Issue #193). Dependabot's `cooldown` keyword is an in-preview,
-# non-native age gate; this job is the native, attacker-unbypassable check
+# non-native age gate; this job is the deterministic release-evidence check
 # that backs it. On every PR it computes which external crates and Actions
-# changed against the base branch, fetches each one's upstream publish time,
+# changed against the base branch, fetches crates.io created_at or verified
+# immutable GitHub release published_at tied to the exact Action SHA,
 # and fails closed when a bump is younger than VIBE_BUMP_QUARANTINE_HOURS
 # (default 24h) or its age cannot be verified. Internal stSoftwareAU/*
 # dependencies bypass the quarantine, mirroring the Deno minimumDependencyAge
@@ -35,7 +36,7 @@ jobs:
     env:
       # 24h release-age quarantine for external Cargo/Action bumps.
       VIBE_BUMP_QUARANTINE_HOURS: "24"
-      # Authenticated GitHub API lookups for Action commit dates.
+      # Authenticated GitHub API lookups for immutable Action release evidence.
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       # actions/checkout@v7.0.1 — full history so the base ref is resolvable.

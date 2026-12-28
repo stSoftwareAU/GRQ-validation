@@ -100,6 +100,18 @@ merging. Land the fix straight to the default branch as an out-of-band update.
    cargo test --all-targets --all-features
    ```
 
+### GitHub Action release evidence
+
+The Dependency Quarantine Gate accepts an external Action SHA only when a
+published immutable GitHub release has a tag resolving to that exact commit,
+including through annotated tags. It ages the release's server-set `published_at`,
+never its `created_at` or the commit's author/committer dates. Mutable releases,
+moved or mismatched tags, malformed evidence and API errors cannot establish age
+and block the bump. Release-less Actions (including toolchain Actions without
+qualifying releases) also block: a SHA pin alone proves no release age. Internal
+`stSoftwareAU/*` Actions retain their exemption. Cargo continues to use crates.io
+`created_at`.
+
 ### Overriding the quarantine window
 
 The procedure above assumes the known-safe version has already cleared the
@@ -115,7 +127,7 @@ last resort for an active incident, not a routine fast-lane.
 
 **Cargo / GitHub Actions channel — Code-Owner check override.** The gate runs
 as a required status check; there is intentionally no `emergency_bypass` input
-to keep it attacker-unbypassable. To land a sub-24h patch:
+to enforce release-age verification. To land a sub-24h patch:
 
 1. Open the emergency bump PR exactly as in the procedure above, pinning the
    single vetted dependency and version.

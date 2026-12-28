@@ -13,8 +13,8 @@
 // This script is the deterministic, native-Deno backstop. It mirrors the Deno
 // ecosystem's `--minimum-dependency-age=P1D` gate: on a dependency-bump PR it
 // computes which external Cargo crates and GitHub Actions changed, fetches
-// each one's upstream publish timestamp, and *fails closed* when a bump is
-// younger than VIBE_BUMP_QUARANTINE_HOURS (default 24h) or its age cannot be
+// each one's upstream publish timestamp (verified immutable releases for
+// Actions), and *fails closed* when a bump is younger than VIBE_BUMP_QUARANTINE_HOURS (default 24h) or its age cannot be
 // verified. Internal stSoftwareAU/* dependencies bypass the quarantine and
 // update immediately, matching the deno.json minimumDependencyAge policy.
 //
@@ -25,6 +25,8 @@
 // Pure decision logic (parsing, age maths, verdicts) is exported and unit
 // tested in tests/bump_quarantine_gate_test.ts. Network and git glue runs
 // only when the file is invoked directly.
+
+import { parse as parseYaml } from "@std/yaml";
 
 export type Ecosystem = "cargo" | "github-actions";
 
@@ -106,7 +108,9 @@ export function evaluateBump(
       bump,
       verdict: "unknown",
       ageHours: null,
-      reason: "upstream publish time could not be resolved — failing closed",
+      reason: bump.ecosystem === "github-actions"
+        ? "no verified immutable release publish time for this Action SHA — failing closed"
+        : "upstream publish time could not be resolved — failing closed",
     };
   }
   const age = ageInHours(bump.publishedAt, now);
@@ -200,36 +204,71 @@ export function diffCargoLock(oldText: string, newText: string): Bump[] {
   return bumps;
 }
 
-/** Parse `uses:` directives into an `owner/repo` -> ref map. */
-export function parseUses(text: string): Map<string, string> {
-  const map = new Map<string, string>();
-  const re = /uses:\s*([\w.-]+\/[\w.-]+)@([\w.-]+)/g;
-  for (const m of text.matchAll(re)) {
-    map.set(m[1], m[2]);
+/** Parse workflow/job/composite step references, retaining every repository/ref. */
+export function parseUses(text: string): Map<string, Set<string>> {
+  const refs = new Map<string, Set<string>>();
+  if (!text.trim()) return refs;
+  const doc = parseYaml(text);
+  const record = (value: unknown): Record<string, unknown> => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) {
+      throw new Error("Invalid workflow/action YAML object");
+    }
+    return value as Record<string, unknown>;
+  };
+  const add = (value: unknown) => {
+    if (typeof value !== "string") throw new Error("Invalid uses reference");
+    const use = value.trim();
+    if (use.startsWith("./") || use.startsWith("docker://")) return;
+    const match = /^([\w.-]+\/[\w.-]+)(?:\/[\w.-]+)*@([^\s@]+)$/.exec(use);
+    if (!match) throw new Error("Unverifiable remote uses reference");
+    const name = match[1].toLowerCase();
+    const versions = refs.get(name) ?? new Set<string>();
+    versions.add(match[2]);
+    refs.set(name, versions);
+  };
+  const steps = (value: unknown) => {
+    if (!Array.isArray(value)) throw new Error("Invalid workflow/action steps");
+    for (const valueStep of value) {
+      const step = record(valueStep);
+      if ("uses" in step) add(step.uses);
+    }
+  };
+  const root = record(doc);
+  if ("jobs" in root) {
+    for (const value of Object.values(record(root.jobs))) {
+      const job = record(value);
+      if ("uses" in job) add(job.uses);
+      if ("steps" in job) steps(job.steps);
+    }
   }
-  return map;
+  if ("runs" in root) {
+    const runs = record(root.runs);
+    if ("steps" in runs) steps(runs.steps);
+  }
+  return refs;
 }
 
 /** Actions added or re-pinned between two sets of workflow file contents. */
 export function diffUses(oldText: string, newText: string): Bump[] {
   const before = parseUses(oldText);
-  const after = parseUses(newText);
   const bumps: Bump[] = [];
-  for (const [name, version] of after) {
-    if (before.get(name) !== version) {
-      bumps.push({
-        ecosystem: "github-actions",
-        name,
-        version,
-        publishedAt: null,
-      });
+  for (const [name, versions] of parseUses(newText)) {
+    for (const version of versions) {
+      if (!before.get(name)?.has(version)) {
+        bumps.push({
+          ecosystem: "github-actions",
+          name,
+          version,
+          publishedAt: null,
+        });
+      }
     }
   }
   return bumps;
 }
 
 // --------------------------------------------------------------------------
-// Network + git glue (integration only; not unit tested).
+// Network + git glue (timestamp resolution uses mocked HTTP in unit tests).
 // --------------------------------------------------------------------------
 
 const USER_AGENT = "GRQ-validation-quarantine-gate (github.com/stSoftwareAU)";
@@ -252,26 +291,91 @@ export async function fetchCratePublishedAt(
   }
 }
 
-/** Resolve an Action ref's upstream publish time via the GitHub commits API. */
+/**
+ * Use GitHub's published_at only for an immutable release whose tag peels to
+ * the exact SHA pin. Mutable/release-less Actions are unverifiable; commit and
+ * release created_at dates are publisher-controlled and never a fallback.
+ */
 export async function fetchActionPublishedAt(
   repo: string,
   ref: string,
 ): Promise<string | null> {
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || !/^[a-f0-9]{40}$/i.test(ref)) {
+    return null;
+  }
   const token = Deno.env.get("GITHUB_TOKEN");
   const headers: Record<string, string> = {
     "User-Agent": USER_AGENT,
     "Accept": "application/vnd.github+json",
+    "X-GitHub-Api-Version": "2026-03-10",
   };
   if (token) headers["Authorization"] = `Bearer ${token}`;
-  const url = `https://api.github.com/repos/${repo}/commits/${ref}`;
+  const api = async (path: string): Promise<unknown> => {
+    const res = await fetch(`https://api.github.com/repos/${repo}/${path}`, {
+      headers,
+      signal: AbortSignal.timeout(15_000),
+      redirect: "error",
+    });
+    if (!res.ok) {
+      throw new Error(`GitHub evidence request failed: ${res.status}`);
+    }
+    return await res.json();
+  };
+  const object = (value: unknown): Record<string, unknown> => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) {
+      throw new Error("Malformed GitHub evidence object");
+    }
+    return value as Record<string, unknown>;
+  };
   try {
-    const res = await fetch(url, { headers });
-    if (!res.ok) return null;
-    const body = await res.json() as {
-      commit?: { committer?: { date?: string }; author?: { date?: string } };
-    };
-    return body.commit?.committer?.date ?? body.commit?.author?.date ?? null;
+    // Bound API work; reaching either bound without evidence fails closed.
+    for (let page = 1; page <= 100; page++) {
+      const releases = await api(`releases?per_page=100&page=${page}`);
+      if (!Array.isArray(releases)) return null;
+      for (const entry of releases) {
+        const release = object(entry);
+        if (
+          typeof release.immutable !== "boolean" ||
+          typeof release.draft !== "boolean"
+        ) return null;
+        if (!release.immutable || release.draft) continue;
+        const tag = release.tag_name;
+        const published = release.published_at;
+        if (
+          typeof tag !== "string" || !tag || typeof published !== "string" ||
+          !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(published) ||
+          !Number.isFinite(Date.parse(published)) ||
+          new Date(published).toISOString() !== published.replace("Z", ".000Z")
+        ) return null;
+        const tagRef = object(
+          await api(`git/ref/tags/${encodeURIComponent(tag)}`),
+        );
+        if (tagRef.ref !== `refs/tags/${tag}`) return null;
+        let target = object(tagRef.object);
+        const seen = new Set<string>();
+        for (let depth = 0; depth < 20; depth++) {
+          if (
+            typeof target.sha !== "string" ||
+            !/^[a-f0-9]{40}$/i.test(target.sha)
+          ) return null;
+          if (target.type === "commit") {
+            if (target.sha.toLowerCase() === ref.toLowerCase()) {
+              return published;
+            }
+            break;
+          }
+          if (target.type !== "tag" || seen.has(target.sha)) return null;
+          seen.add(target.sha);
+          const annotated = object(await api(`git/tags/${target.sha}`));
+          if (annotated.sha !== target.sha) return null;
+          target = object(annotated.object);
+        }
+      }
+      if (releases.length < 100) return null;
+    }
+    return null;
   } catch {
+    // An unavailable or malformed evidence chain produces a blocking verdict.
     return null;
   }
 }
