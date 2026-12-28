@@ -4,11 +4,14 @@
 // declares read-only contents permission, and declares a concurrency group
 // that cancels superseded in-progress runs (Issue #139).
 
-import { assert, assertEquals } from "@std/assert";
+import { assert, assertEquals, assertThrows } from "@std/assert";
 import { parse as parseYaml } from "@std/yaml";
 import {
   assertPullRequestRunsOnMilestone,
+  branchFilterMatches,
+  triggerBranches,
   type Workflow,
+  workflowTriggers,
 } from "./workflow_assertions.ts";
 
 const WORKFLOW_PATH = ".github/workflows/shellcheck.yml";
@@ -49,6 +52,9 @@ Deno.test("ShellCheck workflow declares read-only contents permission", async ()
   const doc = parseYaml(text) as { permissions?: Record<string, string> };
   assert(doc.permissions, "workflow must declare top-level permissions");
   assertEquals(doc.permissions.contents, "read");
+  assertEquals((doc as Workflow).jobs?.shellcheck.permissions, {
+    contents: "read",
+  });
 });
 
 // Issue #738: the shellcheck job only checks out to run ShellCheck — it never
@@ -97,4 +103,115 @@ Deno.test("ShellCheck workflow declares a concurrency group that cancels superse
     true,
     "concurrency must cancel superseded in-progress runs",
   );
+});
+
+// GitHub's filter-pattern cheat sheet: ** includes /, while * does not.
+// https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#filter-pattern-cheat-sheet
+function assertShellCheckTriggerPolicy(doc: Workflow): void {
+  const on = workflowTriggers(doc);
+  assert(on, "workflow must declare triggers");
+  const push = on.push as Record<string, unknown>;
+  assert(push, "workflow must declare push");
+  assertEquals(push.branches, ["milestone/**"], "push branch policy");
+  assertEquals(
+    push.paths,
+    ["**.sh", WORKFLOW_PATH],
+    "push path policy",
+  );
+  assertEquals(push["paths-ignore"], undefined, "push must not ignore paths");
+  const pr = on.pull_request as Record<string, unknown>;
+  assert(pr, "workflow must declare pull_request");
+  assertEquals(pr.paths, undefined, "PRs must not filter paths");
+  assertEquals(pr["paths-ignore"], undefined, "PRs must not ignore paths");
+}
+
+Deno.test("ShellCheck trigger policy validates the committed workflow", async () => {
+  const doc = parseYaml(await Deno.readTextFile(WORKFLOW_PATH)) as Workflow;
+  assertShellCheckTriggerPolicy(doc);
+});
+
+Deno.test("ShellCheck permitted pushes require a shell or workflow change", async () => {
+  const doc = parseYaml(await Deno.readTextFile(WORKFLOW_PATH)) as Workflow;
+  const push = workflowTriggers(doc)!.push as { paths?: string[] };
+  const branches = triggerBranches(doc, "push");
+  assert(branches !== null);
+  for (
+    const [branch, files, expected] of [
+      ["milestone/test", ["run.sh"], true],
+      ["milestone/test", ["scripts/debug/check.sh"], true],
+      ["milestone/test/nested", [WORKFLOW_PATH], true],
+      ["milestone/test", ["docs/scores/2026/result.csv"], false],
+      ["milestone/test", ["README.md", "docs/index.json"], false],
+      ["milestone/test", ["docs/index.json", "scripts/check.sh"], true],
+      ["milestone/test", ["scripts/check.sh.txt"], false],
+      ["milestone/test", ["scripts/check"], false],
+      ["milestone-test", ["run.sh"], false],
+      ["main", ["run.sh"], false],
+      ["master", [WORKFLOW_PATH], false],
+    ] as const
+  ) {
+    assertEquals(
+      branchFilterMatches(branches, branch) &&
+        files.some((path) => branchFilterMatches(push.paths, path)),
+      expected,
+      `${branch}: ${files.join(", ")}`,
+    );
+  }
+});
+
+Deno.test("ShellCheck trigger validator accepts YAML layouts and rejects policy regressions", () => {
+  const fixture = `
+on:
+  push:
+    branches: ["milestone/**"]
+    paths: ["**.sh", "${WORKFLOW_PATH}"]
+  pull_request:
+    branches: ["*", "milestone/**"]
+`;
+  const wrapped = fixture.replace(
+    'paths: ["**.sh", "' + WORKFLOW_PATH + '"]',
+    `# Push paths include nested scripts.
+    # PRs stay unfiltered.
+    paths:
+      - "**.sh"
+      - "${WORKFLOW_PATH}"`,
+  );
+  for (const text of [fixture, wrapped]) {
+    assertShellCheckTriggerPolicy(parseYaml(text) as Workflow);
+  }
+  for (
+    const [text, message] of [
+      [
+        fixture.replace(
+          'branches: ["milestone/**"]',
+          'branches: [main, "milestone/**"]',
+        ),
+        "push branch policy",
+      ],
+      [fixture.replace("paths:", "paths-ignore:"), "push path policy"],
+      [fixture.replace('"**.sh"', '"*.sh"'), "push path policy"],
+      [fixture.replace(', "' + WORKFLOW_PATH + '"', ""), "push path policy"],
+      [
+        fixture.replace('paths: ["**.sh", "' + WORKFLOW_PATH + '"]', ""),
+        "push path policy",
+      ],
+      [
+        fixture.replace("pull_request:", 'pull_request:\n    paths: ["**.sh"]'),
+        "PRs must not filter paths",
+      ],
+      [
+        fixture.replace(
+          "pull_request:",
+          'pull_request:\n    paths-ignore: ["docs/**"]',
+        ),
+        "PRs must not ignore paths",
+      ],
+    ]
+  ) {
+    assertThrows(
+      () => assertShellCheckTriggerPolicy(parseYaml(text) as Workflow),
+      Error,
+      message,
+    );
+  }
 });

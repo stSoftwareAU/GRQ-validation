@@ -145,9 +145,9 @@ redirect stdin to avoid hangs: `./quality.sh < /dev/null`.
 ### Which PR checks run
 
 Issue #885 made some PR gates run only when a pull request touches the files
-they check. No workflow-level `paths:` filter is used, because a filtered-out
-workflow never reports and leaves a required check pending. Instead each gated
-workflow has a `changes` job that diffs the PR against its base, a gated job
+they check. No workflow-level PR `paths:` filter is used for these gates,
+because a filtered-out workflow never reports and leaves a required check
+pending. Instead each gated workflow has a `changes` job that diffs the PR against its base, a gated job
 that runs only when `changes` reports a match, and an always-run `*-result` job.
 The `*-result` job passes when the gated job succeeded or was skipped and fails
 on any other outcome.
@@ -175,6 +175,12 @@ full. `gitleaks`, `semgrep` and `deno-quality` deliberately run on every PR.
 Secret and SAST scanners must see every change. The Deno suite reads most of the
 tree (`docs/`, `src/`, the workflows and the top-level docs), so a path scope
 would silently skip tests that guard those files.
+
+ShellCheck also keeps its PR trigger unfiltered by path. Its push trigger
+runs on `milestone/**` only when a changed path matches `**.sh` or
+`.github/workflows/shellcheck.yml`, avoiding data-only push runs. Pushes to
+`main` and `master` do not run ShellCheck; extensionless script changes rely
+on PR scanning.
 
 ### Actions lockfile
 

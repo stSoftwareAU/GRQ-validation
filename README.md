@@ -1199,8 +1199,12 @@ verification on GitHub runners.
    `.markdownlint-cli2.jsonc` against every Markdown file.
 8. **Semgrep** (`semgrep.yml`) — runs Semgrep static analysis for security and
    correctness issues.
-9. **Shellcheck** (`shellcheck.yml`) — lints every `*.sh` script in the
-   repository.
+9. **Shellcheck** (`shellcheck.yml`) — lints the repository's shell scripts on
+   non-draft pull requests, without a PR path filter. Push runs are limited to
+   `milestone/**` branches when a changed path matches `**.sh` (root or nested
+   scripts) or `.github/workflows/shellcheck.yml`; data-only pushes skip this
+   workflow. It does not run on pushes to `main` or `master`. Extensionless
+   shell-script changes do not trigger a push run; PR runs retain their scan.
 10. **Accessibility** (`a11y.yml`) — runs `pa11y-ci` against the rendered
     `docs/` dashboard on every pull request that touches `docs/`, failing the
     build on WCAG 2.1 AA violations so accessibility regressions are caught on
