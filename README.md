@@ -1206,7 +1206,10 @@ flowchart LR
    `deno check`, `deno audit`, and `deno test` against `tests/` on every pull
    request and on a weekly schedule. `deno audit` scans the resolved JSR/`@std`
    dependency graph for known vulnerabilities — the Deno-side counterpart to
-   `cargo audit`.
+   `cargo audit`. Deno dependencies use `${{ github.workspace }}/.deno-cache` via
+   job-level `DENO_DIR`, restored after setup and keyed by runner OS and
+   `deno.lock`, with an OS-scoped fallback. The weekly run can seed the cache
+   from `main`. Download savings remain unmeasured.
 5. **Dependency Review** (`dependency-review.yml`) — reviews dependency changes
    on pull requests for known vulnerabilities and licence issues.
 6. **Gitleaks** (`gitleaks.yml`) — scans the repository for accidentally
@@ -1224,7 +1227,8 @@ flowchart LR
 10. **Accessibility** (`a11y.yml`) — runs `pa11y-ci` against the rendered
     `docs/` dashboard on every pull request that touches `docs/`, failing the
     build on WCAG 2.1 AA violations so accessibility regressions are caught on
-    the PR that introduces them.
+    the PR that introduces them. The `pa11y` job restores the same lockfile-keyed
+    Deno dependency cache before starting the dashboard server.
 11. **Dependency Quarantine Gate** (`bump-quarantine-gate.yml`) — deterministic
     supply-chain backstop that, on every pull request, blocks an external Cargo
     crate or GitHub Action bump whose upstream release is younger than 24 hours
@@ -1232,7 +1236,8 @@ flowchart LR
 12. **Version Bump** (`version-bump.yml`) — on every pull request, a `bump`
     job runs `scripts/bump_version.ts` to increment the dashboard app version
     without a secret, and a separate `push` job commits the change back to the
-    PR branch (see _Dashboard versioning_ below).
+    PR branch (see _Dashboard versioning_ below). This workflow remains uncached
+    to keep dependency caches separate from its push-token workflow.
 13. **Actionlint** (`actionlint.yml`) — lints the workflow YAML itself on every
     pull request with `actionlint`, catching syntax errors, invalid `${{ }}`
     expressions, unknown runner labels, and — via its bundled `shellcheck`

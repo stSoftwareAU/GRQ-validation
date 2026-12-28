@@ -17,6 +17,7 @@ import { assert, assertEquals } from "@std/assert";
 import { parse as parseYaml } from "@std/yaml";
 import {
   assertActionsPinnedToSha,
+  assertDenoDependencyCache,
   assertSetupNodeRuntimeSupported,
   invokesTool,
 } from "./workflow_assertions.ts";
@@ -317,4 +318,11 @@ Deno.test("a11y pa11y checkout does not persist credentials", async () => {
     false,
     "pa11y checkout must set persist-credentials: false so GITHUB_TOKEN is not written to .git/config",
   );
+});
+
+Deno.test("pa11y caches Deno dependencies before running Deno", async () => {
+  const doc = parseYaml(await Deno.readTextFile(WORKFLOW_PATH)) as Parameters<
+    typeof assertDenoDependencyCache
+  >[0];
+  assertDenoDependencyCache(doc, "pa11y");
 });

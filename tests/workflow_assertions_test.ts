@@ -10,6 +10,7 @@ import { assert, assertEquals, assertFalse, assertThrows } from "@std/assert";
 import { parse as parseYaml } from "@std/yaml";
 import {
   assertActionsPinnedToSha,
+  assertDenoDependencyCache,
   assertDenoVersionFilePin,
   assertJobEnvironment,
   assertPullRequestRunsOnMilestone,
@@ -366,4 +367,87 @@ Deno.test("assertDenoVersionFilePin rejects ranges, prefixes and other lines", (
   ) {
     assertThrows(() => assertDenoVersionFilePin(bad), Error, "exact 2.9.x");
   }
+});
+
+Deno.test("Deno cache validator accepts YAML layouts and rejects broken cache contracts", () => {
+  const yaml = `jobs:
+  quality:
+    env: {DENO_DIR: "\${{ github.workspace }}/.deno-cache"}
+    steps:
+      - uses: denoland/setup-deno@pin
+      # Multiple comment lines and a name must not affect step ordering.
+      # The parsed inputs govern the cache.
+      - name: Restore dependencies
+        uses: actions/cache@pin
+        with:
+          path: \${{ env.DENO_DIR }}
+          key: deno-\${{ runner.os }}-\${{ hashFiles('deno.lock') }}
+          restore-keys: |
+            deno-\${{ runner.os }}-
+      - name: Check
+        run: |
+          set -euo pipefail
+          deno check \\
+            helpers/server.ts
+`;
+  const control = parseYaml(yaml) as Workflow;
+  assertDenoDependencyCache(control, "quality");
+  const cases: Array<[string, (doc: Workflow) => void]> = [
+    ["job must exist", (doc) => {
+      delete doc.jobs?.quality;
+    }],
+    ["job DENO_DIR", (doc) => {
+      delete doc.jobs!.quality.env!.DENO_DIR;
+    }],
+    ["job DENO_DIR", (doc) => {
+      doc.jobs!.quality.env!.DENO_DIR = "~/.cache/deno";
+    }],
+    ["setup-deno must exist", (doc) => {
+      doc.jobs!.quality.steps!.shift();
+    }],
+    ["Deno cache must exist", (doc) => {
+      doc.jobs!.quality.steps!.splice(1, 1);
+    }],
+    ["cache must immediately follow", (doc) => {
+      doc.jobs!.quality.steps!.splice(1, 0, { run: "echo setup" });
+    }],
+    ["cache must be unconditional", (doc) => {
+      doc.jobs!.quality.steps![1].if = "false";
+    }],
+    ["cache path must use DENO_DIR", (doc) => {
+      doc.jobs!.quality.steps![1].with!.path = "~/.cache/deno";
+    }],
+    ["cache key must hash deno.lock", (doc) => {
+      doc.jobs!.quality.steps![1].with!.key = "deno-linux";
+    }],
+    ["cache restore prefix", (doc) => {
+      doc.jobs!.quality.steps![1].with!["restore-keys"] = "deno-";
+    }],
+    ["effective DENO_DIR", (doc) => {
+      doc.jobs!.quality.steps![1].env = { DENO_DIR: "/cache-other" };
+    }],
+    ["effective DENO_DIR", (doc) => {
+      doc.jobs!.quality.steps![2].env = { DENO_DIR: "/run-other" };
+    }],
+    ["cache must precede Deno commands", (doc) => {
+      doc.jobs!.quality.steps!.unshift({ run: "deno cache helpers/server.ts" });
+    }],
+    ["job must invoke Deno", (doc) => {
+      doc.jobs!.quality.steps![2].run = "echo done";
+    }],
+  ];
+  for (const [message, change] of cases) {
+    const doc = structuredClone(control);
+    change(doc);
+    assertThrows(
+      () => assertDenoDependencyCache(doc, "quality"),
+      Error,
+      message,
+    );
+  }
+  // Identical step overrides and unrelated commands before setup are safe.
+  const allowed = structuredClone(control);
+  allowed.jobs!.quality.steps!.unshift({ run: "echo preparing" });
+  allowed.jobs!.quality.steps![3].env = { ...allowed.jobs!.quality.env };
+  assertDenoDependencyCache(allowed, "quality");
 });
