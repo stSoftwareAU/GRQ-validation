@@ -1325,9 +1325,18 @@ the **Dependency Quarantine Gate** workflow (`bump-quarantine-gate.yml`) backs
 it with a deterministic, native check (`helpers/bump_quarantine_gate.ts`). On
 every pull request the gate computes which external crates and Actions changed
 against the base branch, fetches each one's upstream publish time (crates.io
-`created_at` / the Action commit date), and **fails closed** when a bump is
+`created_at` / GitHub release `published_at`), and **fails closed** when a bump is
 younger than `VIBE_BUMP_QUARANTINE_HOURS` (default 24h) or its age cannot be
-verified. Internal `stSoftwareAU/*` dependencies bypass the gate and update
+verified. For an Action, evidence must be a published **immutable release**
+whose tag resolves (including annotated tags) to the exact 40-character SHA pin.
+Commit dates and release `created_at` are never timestamp fallbacks. Mutable
+releases, moved/mismatched tags, missing evidence and API failures block the bump.
+Actions without qualifying releases, including release-less toolchain Actions,
+receive an unverifiable blocking verdict; waiting alone cannot clear it.
+Discovery parses YAML, includes sub-path Actions and retains distinct pins for
+repeated repositories. Local Actions and Docker references are outside this
+GitHub-release lookup.
+Internal `stSoftwareAU/*` dependencies bypass the gate and update
 immediately. This mirrors the Deno ecosystem's `--minimum-dependency-age=P1D`
 gate so the Cargo and Actions ecosystems no longer rely on the `cooldown`
 keyword alone.

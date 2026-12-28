@@ -10,8 +10,8 @@
 // too fresh or cannot be verified. Internal stSoftwareAU/* dependencies
 // bypass the quarantine and update immediately.
 //
-// These tests exercise the pure decision logic with deterministic inputs —
-// no network — so they verify behaviour, not implementation text.
+// These tests exercise decision logic and the real timestamp resolver with
+// deterministic HTTP responses, without external network access.
 
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import {
@@ -21,10 +21,12 @@ import {
   diffUses,
   evaluateBump,
   evaluateBumps,
+  fetchActionPublishedAt,
   isInternal,
   parseCargoLock,
   parseQuarantineHours,
   parseUses,
+  resolvePublishTimes,
   violations,
 } from "../helpers/bump_quarantine_gate.ts";
 
@@ -256,11 +258,11 @@ Deno.test("parseUses extracts owner/repo@ref entries", () => {
   const uses = parseUses(WORKFLOW);
   assertEquals(
     uses.get("actions/checkout"),
-    "df4cb1c069e1874edd31b4311f1884172cec0e10",
+    new Set(["df4cb1c069e1874edd31b4311f1884172cec0e10"]),
   );
   assertEquals(
     uses.get("denoland/setup-deno"),
-    "667a34cdef165d8d2b2e98dde39547c9daac7282",
+    new Set(["667a34cdef165d8d2b2e98dde39547c9daac7282"]),
   );
   assertEquals(uses.size, 2);
 });
@@ -331,4 +333,368 @@ Deno.test("diffUses reports every action as new against an empty old snapshot", 
     assertEquals(b.ecosystem, "github-actions");
     assertEquals(b.publishedAt, null);
   }
+});
+
+// Minimal fields from GitHub's documented releases and Git refs responses.
+const ACTION_SHA = "a".repeat(40);
+const RELEASE = {
+  tag_name: "v1.0.0",
+  draft: false,
+  immutable: true,
+  created_at: "2026-05-01T00:00:00Z",
+  published_at: "2026-06-17T23:00:00Z",
+};
+
+async function withApi(
+  handler: (url: URL) => unknown,
+  run: () => Promise<void>,
+): Promise<void> {
+  const original = globalThis.fetch;
+  globalThis.fetch = (input) => {
+    const url = new URL(String(input));
+    assertEquals(url.origin, "https://api.github.com");
+    return Promise.resolve(Response.json(handler(url)));
+  };
+  try {
+    await run();
+  } finally {
+    globalThis.fetch = original;
+  }
+}
+
+async function actionEvaluation() {
+  const resolved = await resolvePublishTimes([bump({
+    ecosystem: "github-actions",
+    name: "example/action",
+    version: ACTION_SHA,
+  })]);
+  return evaluateBumps(resolved, NOW, 24)[0];
+}
+
+Deno.test("resolvePublishTimes quarantines a fresh immutable release despite old commit dates", async () => {
+  await withApi((url) => {
+    if (url.pathname.includes("/commits/")) {
+      return {
+        commit: {
+          committer: { date: "2026-05-01T00:00:00Z" },
+          author: { date: "2026-05-01T00:00:00Z" },
+        },
+      };
+    }
+    if (url.pathname.endsWith("/releases")) return [RELEASE];
+    if (url.pathname.endsWith("/git/ref/tags/v1.0.0")) {
+      return {
+        ref: "refs/tags/v1.0.0",
+        object: { type: "commit", sha: ACTION_SHA },
+      };
+    }
+    throw new Error(`Unexpected API request: ${url}`);
+  }, async () => {
+    const result = await actionEvaluation();
+    assertEquals(result.verdict, "quarantined");
+    assertEquals(result.ageHours, 1);
+    assertEquals(result.bump.publishedAt, RELEASE.published_at);
+  });
+});
+
+function releaseApi(releases: unknown, target: unknown = {
+  ref: "refs/tags/v1.0.0",
+  object: { type: "commit", sha: ACTION_SHA },
+}) {
+  return (url: URL) => {
+    if (url.pathname.endsWith("/releases")) return releases;
+    if (url.pathname.endsWith("/git/ref/tags/v1.0.0")) return target;
+    throw new Error(`Unexpected API request: ${url}`);
+  };
+}
+
+Deno.test("resolvePublishTimes accepts verified old releases and the exact 24h boundary", async () => {
+  for (
+    const [published_at, ageHours] of [
+      ["2026-06-16T00:00:00Z", 48],
+      ["2026-06-17T00:00:00Z", 24],
+    ] as const
+  ) {
+    await withApi(releaseApi([{ ...RELEASE, published_at }]), async () => {
+      const result = await actionEvaluation();
+      assertEquals(result.verdict, "ok");
+      assertEquals(result.ageHours, ageHours);
+    });
+  }
+});
+
+Deno.test("resolvePublishTimes blocks missing mutable draft and malformed release evidence", async () => {
+  const missingImmutable = { ...RELEASE } as Record<string, unknown>;
+  delete missingImmutable.immutable;
+  for (
+    const releases of [
+      [],
+      {},
+      null,
+      [null],
+      [missingImmutable],
+      [{ ...RELEASE, immutable: false }],
+      [{ ...RELEASE, immutable: "true" }],
+      [{ ...RELEASE, draft: true }],
+      [{ ...RELEASE, draft: undefined }],
+      [{ ...RELEASE, tag_name: null }],
+      [{ ...RELEASE, published_at: null }],
+      [{ ...RELEASE, published_at: "yesterday" }],
+      [{ ...RELEASE, published_at: "2026-02-30T00:00:00Z" }],
+      [{ ...RELEASE, published_at: "1".repeat(100000) + "!" }],
+    ]
+  ) {
+    await withApi(releaseApi(releases), async () => {
+      const result = await actionEvaluation();
+      assertEquals(result.verdict, "unknown");
+      assertEquals(result.bump.publishedAt, null);
+      assertEquals(violations([result]).length, 1);
+    });
+  }
+});
+
+Deno.test("resolvePublishTimes blocks moved mismatched and malformed tag targets", async () => {
+  for (
+    const target of [
+      {
+        ref: "refs/tags/v1.0.0",
+        object: { type: "commit", sha: "b".repeat(40) },
+      },
+      { ref: "refs/tags/other", object: { type: "commit", sha: ACTION_SHA } },
+      { ref: "refs/tags/v1.0.0", object: { type: "tree", sha: ACTION_SHA } },
+      {
+        ref: "refs/tags/v1.0.0",
+        object: { type: "commit", sha: "a".repeat(100000) + "!" },
+      },
+      { ref: "refs/tags/v1.0.0" },
+      [],
+      null,
+    ]
+  ) {
+    await withApi(releaseApi([RELEASE], target), async () => {
+      assertEquals((await actionEvaluation()).verdict, "unknown");
+    });
+  }
+});
+
+Deno.test("resolvePublishTimes follows paginated releases and annotated tags", async () => {
+  const tagSha = "b".repeat(40);
+  await withApi((url) => {
+    if (url.pathname.endsWith("/releases")) {
+      return url.searchParams.get("page") === "1"
+        ? Array.from({ length: 100 }, () => ({ ...RELEASE, immutable: false }))
+        : [{ ...RELEASE, published_at: "2026-06-16T00:00:00Z" }];
+    }
+    if (url.pathname.endsWith("/git/ref/tags/v1.0.0")) {
+      return { ref: "refs/tags/v1.0.0", object: { type: "tag", sha: tagSha } };
+    }
+    if (url.pathname.endsWith(`/git/tags/${tagSha}`)) {
+      return { sha: tagSha, object: { type: "commit", sha: ACTION_SHA } };
+    }
+    throw new Error(`Unexpected API request: ${url}`);
+  }, async () => {
+    const result = await actionEvaluation();
+    assertEquals(result.verdict, "ok");
+    assertEquals(result.ageHours, 48);
+  });
+});
+
+Deno.test("resolvePublishTimes blocks cyclic and malformed annotated tags", async () => {
+  for (
+    const annotated of [
+      { sha: ACTION_SHA, object: { type: "tag", sha: ACTION_SHA } },
+      { sha: "b".repeat(40), object: { type: "commit", sha: ACTION_SHA } },
+      {},
+    ]
+  ) {
+    await withApi((url) => {
+      if (url.pathname.includes("/git/tags/")) return annotated;
+      return releaseApi([RELEASE], {
+        ref: "refs/tags/v1.0.0",
+        object: { type: "tag", sha: ACTION_SHA },
+      })(url);
+    }, async () => {
+      assertEquals((await actionEvaluation()).verdict, "unknown");
+    });
+  }
+});
+
+Deno.test("resolvePublishTimes blocks HTTP JSON and network failures at each evidence request", async () => {
+  for (
+    const stage of ["releases", "git/ref/tags/v1.0.0", `git/tags/${ACTION_SHA}`]
+  ) {
+    for (const failure of ["http", "json", "network"]) {
+      const original = globalThis.fetch;
+      globalThis.fetch = (input) => {
+        const url = new URL(String(input));
+        if (url.pathname.endsWith(`/${stage}`)) {
+          if (failure === "network") {
+            return Promise.reject(new Error("offline"));
+          }
+          return Promise.resolve(
+            new Response("not JSON", {
+              status: failure === "http" ? 503 : 200,
+            }),
+          );
+        }
+        return Promise.resolve(Response.json(
+          releaseApi([RELEASE], {
+            ref: "refs/tags/v1.0.0",
+            object: { type: "tag", sha: ACTION_SHA },
+          })(url),
+        ));
+      };
+      try {
+        assertEquals((await actionEvaluation()).verdict, "unknown");
+      } finally {
+        globalThis.fetch = original;
+      }
+    }
+  }
+});
+
+Deno.test("resolvePublishTimes preserves Cargo timestamps and internal exemptions", async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = (input) => {
+    assertEquals(String(input), "https://crates.io/api/v1/crates/serde/1.0.0");
+    return Promise.resolve(
+      Response.json({ version: { created_at: "2026-06-16T00:00:00Z" } }),
+    );
+  };
+  try {
+    const resolved = await resolvePublishTimes([
+      bump({}),
+      bump({ name: "stsoftware-core" }),
+      bump({ ecosystem: "github-actions", name: "stSoftwareAU/action" }),
+    ]);
+    assertEquals(evaluateBumps(resolved, NOW, 24).map((e) => e.verdict), [
+      "ok",
+      "internal",
+      "internal",
+    ]);
+    assertEquals(resolved[0].publishedAt, "2026-06-16T00:00:00Z");
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+Deno.test("diffUses finds subpaths and every pin despite YAML layout and repeated repositories", () => {
+  const old = `jobs:
+  build:
+    steps:
+      - uses: Example/Action/path@${ACTION_SHA}
+`;
+  const changed = "b".repeat(40);
+  for (
+    const directive of [
+      `uses: example/action/path@${changed}`,
+      `uses: 'example/action/path@${changed}'`,
+      `"uses": "example/action/path@${changed}"`,
+      `uses: >-\n          example/action/path@${changed}`,
+      `uses: |-\n          example/action/path@${changed}`,
+      `uses:\n          example/action/path@${changed}`,
+    ]
+  ) {
+    const head = `jobs:
+  build:
+    steps:
+      # A multiline comment block precedes the named step.
+      # Other refs must not overwrite its pin.
+      - name: Changed action
+        ${directive}
+      - uses: example/action/other@${ACTION_SHA}
+      - uses: example/action@${changed}
+      - uses: ./local-action
+      - uses: docker://alpine:3
+      - run: |
+          echo "uses: ignored/action@fake"
+        with: {uses: ignored/input@fake}
+# uses: ignored/comment@fake
+`;
+    assertEquals(diffUses(old, head), [{
+      ecosystem: "github-actions",
+      name: "example/action",
+      version: changed,
+      publishedAt: null,
+    }]);
+    assertEquals(diffUses(head, head), []);
+  }
+});
+
+Deno.test("parseUses handles reusable workflows composite actions and aliases", () => {
+  assertEquals([
+    ...parseUses(`jobs:
+  reuse:
+    uses: example/repo/.github/workflows/ci.yml@${ACTION_SHA}
+`).entries(),
+  ], [["example/repo", new Set([ACTION_SHA])]]);
+  assertEquals([
+    ...parseUses(`runs:
+  using: composite
+  steps:
+    - &action {uses: "example/repo/path@${ACTION_SHA}"}
+    - *action
+`).entries(),
+  ], [["example/repo", new Set([ACTION_SHA])]]);
+});
+
+Deno.test("parseUses fails loudly on malformed YAML structures and remote references", () => {
+  for (
+    const text of [
+      "jobs: [",
+      "null",
+      "jobs: []",
+      "jobs: {x: null}",
+      "jobs: {x: {steps: {}}}",
+    ]
+  ) {
+    assertThrows(() => parseUses(text));
+  }
+  for (
+    const value of ["null", "123", "bad-ref", '"' + "a".repeat(100000) + '!"']
+  ) {
+    assertThrows(
+      () => parseUses(`jobs: {x: {steps: [{uses: ${value}}]}}`),
+      Error,
+      "uses reference",
+    );
+  }
+  assertEquals(parseUses("jobs: {x: {steps: [{uses: ./local}]}}").size, 0);
+});
+
+Deno.test("release-less toolchain Actions receive an unverifiable blocking verdict", async () => {
+  await withApi(releaseApi([]), async () => {
+    const resolved = await resolvePublishTimes([bump({
+      ecosystem: "github-actions",
+      name: "dtolnay/rust-toolchain",
+      version: ACTION_SHA,
+    })]);
+    const result = evaluateBumps(resolved, NOW, 24)[0];
+    assertEquals(result.verdict, "unknown");
+    assertEquals(
+      result.reason,
+      "no verified immutable release publish time for this Action SHA — failing closed",
+    );
+    assertEquals(violations([result]).length, 1);
+  });
+});
+
+Deno.test("Action evidence rejects invalid repository names and non-SHA pins before requests", async () => {
+  let requests = 0;
+  await withApi(() => {
+    requests++;
+    return [];
+  }, async () => {
+    for (
+      const [repo, ref] of [
+        ["example/" + "a".repeat(100000) + "!", ACTION_SHA],
+        ["../other/repo", ACTION_SHA],
+        ["example/action", "v1"],
+        ["example/action", "a".repeat(100000) + "!"],
+      ]
+    ) {
+      assertEquals(await fetchActionPublishedAt(repo, ref), null);
+    }
+    assertEquals(requests, 0);
+  });
 });
