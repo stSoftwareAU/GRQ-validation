@@ -56,7 +56,7 @@ jobs:
         run: deno test --allow-read --allow-env --coverage=cov_profile tests/*.ts
       - name: Generate lcov report
         run: deno coverage cov_profile --lcov --output=coverage.lcov
-      # codecov/codecov-action@v4
+      # codecov/codecov-action@v7.2.0
       - uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32
         with:
           files: coverage.lcov
