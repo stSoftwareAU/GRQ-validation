@@ -29,7 +29,7 @@ and validator coverage, and updated the contributor/test commands. Closes #943.
 
 ### Undiscoverable Facts
 
-- Intent revalidation: review — reviewed main@b2c2390f0b02 — since 2026-12-25T15:15:50Z (issue opened) — 12 overlapping, 0 cited by an owner, 0 delivered by this issue — INCOMPLETE: `build.rs` is named without a directory and is not a file at the root of main, so it was not checked; `ci.yml` is named without a directory and is not a file at the root of main, so it was not checked
+- Intent revalidation: review — reviewed main@ae1a7cf736e9 — since 2026-12-25T15:15:50Z (issue opened) — 12 overlapping, 0 cited by an owner, 0 delivered by this issue — INCOMPLETE: `build.rs` is named without a directory and is not a file at the root of main, so it was not checked; `ci.yml` is named without a directory and is not a file at the root of main, so it was not checked
 - Classification: **actionable**. Read the listed commits and associated PRs:
   ee1530e95423/#967, 74f2dfd0561c/#965, 69d7cae438bd/#962,
   e56b8a55b1e4/#953, b296fcb7e9c6/#952, bc10b4cbf9f3/#948,
@@ -39,12 +39,12 @@ and validator coverage, and updated the contributor/test commands. Closes #943.
 - Completed the incomplete path checks through the main tree and commits APIs:
   no repository build.rs or INTENT.md exists; INTENT.md contents returned 404.
   The actual .github/workflows/ci.yml history contains the six listed CI
-  commits, and its current tarpaulin install pins 0.35.4. No intervening commit
-  touches quality.sh. Recovered 150 commits of history: the merge base is
-  385944fb021b; e9f7ecd9 and 161daf31 hold the checkpointed implementation
-  and evidence, while newer main changes are data-only. Graft tools were not
-  exposed. No delegation or independent-review verdict is claimed.
-- This run's full gate installed tarpaulin successfully but coverage parsing failed
+  commits, and its current tarpaulin install pins 0.35.4. The current main tree
+  and path-history APIs were checked again in this run: no intervening commit
+  touches quality.sh or INTENT.md. Checkpointed implementation is preserved.
+  Graft tools were not exposed. No delegation or independent-review verdict
+  is claimed; the issue has no acceptance-criteria heading.
+- This run's full gate reached tarpaulin but coverage parsing failed
   with Rust 1.99.1: `consistency check for reading counts failed`, followed by
   `parser failure: Nom(Satisfy)`. This separate compatibility fault is tracked
   in #970; the gate continued under its existing optional-coverage policy.
@@ -56,8 +56,10 @@ CLI/build validation change; no visual surface changed.
 Security finding: `SEC-176e982c33b6` (CWE-829). Security regression identifier:
 
 `tests/quality_cargo_lock_test.ts::quality.sh honours Cargo.lock with installed and missing coverage tools`
-failed in this run against `origin/main@b2c2390f0b02` production scripts, recording an unexpected
-`update` invocation, then passed after the fix.
+failed in a disposable fixture against `origin/main@ae1a7cf736e9` production
+scripts, recording an unexpected `update` invocation. The same test passed on
+the branch head. Both runs used the branch's identical test and stubs; real
+Cargo was never invoked by this regression.
 
 The original trigger is closed with no trivial equivalent bypass in the quality
 gate: it no longer invokes cargo update, its build/check/test/Clippy/coverage
@@ -76,9 +78,7 @@ flowchart LR
 - #943: 🟡 quality.sh floats every crate with cargo update and runs the result,
   with no quarantine (quality.sh:11).
 - #970: Pinned tarpaulin 0.35.4 fails to parse coverage from Rust 1.99.1.
-- Tarpaulin's supported locked flag was checked in
-  [0.35.4 src/args.rs](https://github.com/xd009642/tarpaulin/blob/0.35.4/src/args.rs).
-- Security check: no dependency changes, credentials, new network calls or
+- Security check: this fix adds no dependencies, credentials, network calls or
   production input boundaries. The test subprocess receives only fixture
   variables; no host environment is copied into it.
 
@@ -97,7 +97,8 @@ flowchart LR
   missing permissions, narrower test selection, comments and echo lookalikes.
   Existing assertions and supply-chain tests were preserved.
 - [x] Workflow-validator corpus: .github/workflows/deno-quality.yml on current main fails
-  the executed permission regression, head passes. Reviewed fixtures show 0 false
+  the executed permission regression with the specific missing-permissions
+  assertion; head passes. Reviewed fixtures show 0 false
   positives and 0 false negatives. Archive Markdown and test source are not
   inputs to this YAML-job validator. No shared matcher was changed.
 - [x] `deno test --allow-read --allow-write --allow-run=/bin/bash tests/quality_cargo_lock_test.ts tests/cargo_supply_chain_quarantine_test.ts tests/deno_quality_workflow_test.ts tests/hermetic_test_gate_test.ts`
@@ -124,3 +125,4 @@ Not performed: push/PR creation (assigned to the completion phase), GitHub CI
 execution, macOS runtime validation or the permission-skipped repository Markdown
 lint subprocess. Other local checks skipped: none. Coverage generation remains unavailable
 in this observed Rust/tool combination (#970); installed tools remain trusted.
+Pending merge verification: GitHub CI and routine PR review.
