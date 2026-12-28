@@ -72,7 +72,7 @@ jobs:
           # not be persisted into .git/config where a later compromised step
           # could read it (Issue #735).
           persist-credentials: false
-      # actions/dependency-review-action@v4.9.0
+      # actions/dependency-review-action@v5.0.1
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec
 
   # Issue #885: always runs, so this check reports a conclusion even when
