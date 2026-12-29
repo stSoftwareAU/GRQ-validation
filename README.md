@@ -1367,7 +1367,16 @@ above covers npm. Each install therefore pins an exact tool version and passes
 `--min-release-age=1`, so npm resolves the tool and its transitive packages only
 from releases at least one day old. An exact pin younger than that fails the
 install. npm before 11.10 ignores the flag, so those jobs need Node 26 or later;
-`tests/npm_release_age_workflow_test.ts` enforces both.
+`tests/npm_release_age_workflow_test.ts` enforces both and rejects install flags
+outside its supported allowlist, including `--before` and age exclusions.
+
+The separate integration regression runs the actual workflow install commands
+with real npm against an isolated loopback registry. With npm 11.10 or later
+installed, run
+`deno test --allow-read --allow-write --allow-net=127.0.0.1 --allow-run=/bin/bash tests/integration/npm_release_age_test.ts`.
+It checks older transitive selection and loud failure when the tool or its
+transitive dependency has only fresh releases. This explicit integration command
+is separate from `quality.sh`'s top-level TypeScript test glob.
 
 ### Setup
 

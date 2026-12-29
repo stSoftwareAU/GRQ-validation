@@ -29,6 +29,12 @@ const NON_INSTALLING = new Set([
   "version",
 ]);
 const GATE_PATTERN = /^--min-release-age=[1-9]\d*$/;
+const INSTALL_FLAGS = new Set([
+  "--no-save",
+  "--ignore-scripts",
+  "-g",
+  "--global",
+]);
 
 /** Major of the nearest setup-node step before `index`, or NaN when none. */
 function nearestSetupNodeMajor(steps: WorkflowStep[], index: number): number {
@@ -60,40 +66,53 @@ function assertNpmInstallsAgeGated(doc: Workflow, label = "workflow"): number {
         const tokens = words.map((word) =>
           word.replace(/^[("'`$]+|[)"'`]+$/g, "").replace(/["'`]/g, "")
         );
-        const start = tokens.findIndex((token) =>
-          ["npm", "npx"].includes(token.split("/").pop() ?? "")
+        // Documentation strings and tool lookups do not execute npm.
+        if (
+          (["echo", "printf"].includes(tokens[0]) && !segment.includes("$(") &&
+            !segment.includes("`")) ||
+          (tokens[0] === "command" && tokens[1] === "-v")
+        ) continue;
+        const starts = tokens.flatMap((token, index) =>
+          ["npm", "npx"].includes(token.split("/").pop() ?? "") ? [index] : []
         );
-        if (start === -1) continue;
-        const tool = tokens[start].split("/").pop();
-        const rest = tokens.slice(start + 1);
-        const dashDash = rest.indexOf("--");
-        const args = dashDash === -1 ? rest : rest.slice(0, dashDash);
-        const subcommand = args.find((token) => !token.startsWith("-"));
+        for (const start of starts) {
+          const tool = tokens[start].split("/").pop();
+          const rest = tokens.slice(start + 1);
+          const dashDash = rest.indexOf("--");
+          const args = dashDash === -1 ? rest : rest.slice(0, dashDash);
+          const subcommand = args.find((token) => !token.startsWith("-"));
 
-        if (tool === "npx" || subcommand === "exec" || subcommand === "x") {
-          throw new Error(
-            `${label}: '${segment}' fetches at run time; run the installed binary instead`,
-          );
-        }
-        if (subcommand === undefined || NON_INSTALLING.has(subcommand)) {
-          continue;
-        }
+          if (tool === "npx" || subcommand === "exec" || subcommand === "x") {
+            throw new Error(
+              `${label}: '${segment}' fetches at run time; run the installed binary instead`,
+            );
+          }
+          if (subcommand === undefined || NON_INSTALLING.has(subcommand)) {
+            continue;
+          }
 
-        const flags = args.filter((token) =>
-          token.startsWith("--min-release-age")
-        );
-        if (flags.length !== 1 || !GATE_PATTERN.test(flags[0])) {
-          throw new Error(
-            `${label}: job '${jobName}' npm install must pass --min-release-age=<days> exactly once: '${segment}'`,
+          const flags = args.filter((token) =>
+            token.startsWith("--min-release-age")
           );
+          if (
+            flags.length !== 1 || !GATE_PATTERN.test(flags[0]) ||
+            args.some((arg) =>
+              arg.startsWith("-") &&
+              !INSTALL_FLAGS.has(arg) && !GATE_PATTERN.test(arg)
+            )
+          ) {
+            throw new Error(
+              `${label}: job '${jobName}' npm install must pass --min-release-age=<days> exactly once: '${segment}'`,
+            );
+          }
+          const major = nearestSetupNodeMajor(steps, index);
+          if (!(major >= MIN_NODE_MAJOR)) {
+            throw new Error(
+              `${label}: job '${jobName}' npm install needs Node ${MIN_NODE_MAJOR} or later; npm before 11.10 ignores --min-release-age (setup-node major: ${major})`,
+            );
+          }
+          checked++;
         }
-        const major = nearestSetupNodeMajor(steps, index);
-        if (!(major >= MIN_NODE_MAJOR)) {
-          throw new Error(
-            `${label}: job '${jobName}' npm install needs Node ${MIN_NODE_MAJOR} or later; npm before 11.10 ignores --min-release-age (setup-node major: ${major})`,
-          );
-        }
-        checked++;
       }
     });
   }
@@ -143,6 +162,10 @@ Deno.test("assertNpmInstallsAgeGated accepts gated install variants", () => {
     "npm install \\\n  --ignore-scripts \\\n  --min-release-age=1 x@1.0.0",
     "set -euo pipefail\nnpm install --min-release-age=1 x@1.0.0",
     "npm install --min-release-age=7 x@1.0.0",
+    'bash -c "npm install --min-release-age=1 x@1.0.0"',
+    "env npm install --min-release-age=1 x@1.0.0",
+    "/usr/local/bin/npm install --min-release-age=1 x@1.0.0",
+    "# Several comment lines\n# above the step\nnpm install --min-release-age=1 x@1.0.0",
   ];
   for (const run of variants) {
     assertEquals(assertNpmInstallsAgeGated(workflowWith(run)), 1, run);
@@ -169,6 +192,10 @@ Deno.test("assertNpmInstallsAgeGated rejects ungated install variants", () => {
     "npm install --min-release-age=1 --min-release-age-exclude=x x@1.0.0",
     "npm install --min-release-age=1 --min-release-age=0 x@1.0.0",
     "npm install --min-release-age=1 x@1.0.0\nnpm install y@1.0.0",
+    "npm install --min-release-age=1 --before=2099-01-01 x@1.0.0",
+    "npm install --min-release-age=1 --min-release-ag=0 x@1.0.0",
+    "npm run helper $(npm install x@1.0.0)",
+    'echo "$(npm install x@1.0.0)"',
   ];
   for (const run of variants) {
     assertThrows(
@@ -201,6 +228,9 @@ Deno.test("assertNpmInstallsAgeGated ignores look-alikes", () => {
     "command -v npm",
     "npm config get registry",
     "# npm install x",
+    'echo "npm install x@1.0.0"',
+    'printf "%s" "npm install x@1.0.0"',
+
     "./node_modules/.bin/pa11y-ci --config pa11yci.json",
     "cargo install cargo-audit --locked",
   ];
