@@ -62,7 +62,7 @@ jobs:
       # Run tests with coverage and upload to Codecov (Issue #1636).
       # The codecov-action is a no-op when no test files are found.
       - name: Run tests with coverage
-        run: deno test --allow-read --allow-env --coverage=cov_profile tests/*.ts
+        run: deno test --allow-read --allow-env --allow-write --allow-run=/bin/bash --coverage=cov_profile tests/*.ts
       - name: Generate lcov report
         run: deno coverage cov_profile --lcov --output=coverage.lcov
       # codecov/codecov-action@v7.2.0

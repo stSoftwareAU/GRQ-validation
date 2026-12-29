@@ -58,7 +58,7 @@ done
 
 echo "🧪 Running the hermetic integration tests with no data root configured..."
 if ! env -u GRQ_MARKET_DATA_PATH -u GRQ_DIVIDEND_DATA_PATH \
-    cargo test "${test_args[@]}" -- --nocapture >"$log" 2>&1 </dev/null; then
+    cargo test --locked "${test_args[@]}" -- --nocapture >"$log" 2>&1 </dev/null; then
     cat "$log" >&2
     fail "the hermetic integration tests must pass with no data root configured (issue #804)"
 fi
