@@ -21,9 +21,13 @@ Closes #943.
   generation retains its existing non-blocking warning.
 - Lock `scripts/check_hermetic_tests.sh` too, closing the nested resolution path.
 - Execute the real scripts with a closed PATH and cleared environment, replacing
-  Cargo, Deno and git with deterministic stubs. Temporary files stay within a
-  fixture-owned directory and are removed in finally. The fixture performs no
-  compilation or downloads and uses portable Unix shell constructs.
+  Cargo, Deno and git with deterministic boundary fixtures. The Cargo fixture
+  models reviewed/newer dependency identities, lockfile refreshes and installed
+  tool artifacts; Deno produces validation artifacts. Assertions inspect these
+  outcomes, exit status and diagnostics, without recording commands or inspecting
+  command arguments, counts or order. Temporary files stay within a fixture-owned
+  directory and are removed in finally. The fixture performs no compilation or
+  downloads and uses portable Unix shell constructs.
 - Grant Deno temporary-file write and `/bin/bash` execution permissions. Reuse
   the existing workflow parser and command helpers; preserve existing assertions.
 
@@ -56,8 +60,12 @@ Security finding: `SEC-176e982c33b6` (CWE-829). Exact regression identifier:
 `tests/quality_cargo_lock_test.ts::quality.sh honours Cargo.lock with installed and missing coverage tools`
 
 Observed red against `origin/main@e2bb5467bb46` production scripts in a disposable
-fixture: an unexpected `update` call failed the assertion. The identical test
-and stubs passed at head, for installed and missing coverage tools.
+fixture: the fixture lockfile changed from dependency 1.0.0 to 1.1.0, failing the
+preservation assertion. The identical revised test and boundary fixtures passed
+at head, for installed and missing coverage tools. Independent mutations removing
+`--locked` from each of the seven resolving stages (including nested hermetic
+tests), removing it from tool installation, or changing the tool version also
+failed the revised regressions. These checks used stdin from `/dev/null`.
 
 The original trigger is closed with no trivial equivalent bypass in the quality
 gate: cargo update is removed; Clippy/check/test/build/coverage use --locked;
@@ -80,12 +88,20 @@ flowchart LR
 
 ## Test Plan
 
-- Added `tests/quality_cargo_lock_test.ts`: the exact regression above verifies
-  no update, locked commands including nested tests, and pinned installation.
-  `quality.sh propagates blocking Cargo failures` checks clean, fmt, both Clippy
-  calls, check, main/helper tests, install and build: specific cause text,
-  non-zero exit and no subsequent Deno work. `quality.sh preserves non-blocking
-  coverage generation failure` checks the warning and continued release build.
+- Added `tests/quality_cargo_lock_test.ts` with outcome assertions and no
+  command recorders or call assertions. The exact regression above checks the
+  unchanged fixture lockfile, reviewed dependency identity in build/validation
+  artifacts, the executable coverage tool's version/dependency output, and Deno
+  test/type validation artifacts. Both installed and missing tools are covered.
+  `quality.sh preserves stale lockfiles across resolution failures` exercises
+  each resolving stage with a simulated stale manifest: the lockfile stays
+  unchanged and blocking stages report failure; optional coverage warns and the
+  release build still succeeds. `quality.sh propagates blocking Cargo failures`
+  retains specific diagnostics and non-zero exits for clean, fmt, both Clippy
+  stages, check, main/helper tests, install and build, with absent Deno validation
+  artifacts. Optional coverage failure retains warning, successful release
+  artifact and Deno test artifact assertions. This addresses the
+  `verifier-floor-scan` checklist finding through observable outcomes.
 - Extended `tests/deno_quality_workflow_test.ts`: the real-workflow permission
   regression failed on main's workflow and passed at head. Fixtures accept
   reordered flags, block commands, continuations, comments and renamed steps;
@@ -96,10 +112,11 @@ flowchart LR
   positives or false negatives. Markdown archives and test source are outside
   this YAML validator's input scope.
 - `deno test --allow-read --allow-write --allow-run=/bin/bash tests/quality_cargo_lock_test.ts tests/cargo_supply_chain_quarantine_test.ts tests/deno_quality_workflow_test.ts tests/hermetic_test_gate_test.ts`
-  passed: 27 tests, zero failures.
-- Deno fmt --check, lint and check on both changed test files passed. Bash syntax,
-  actionlint on the changed workflow and git diff --check passed.
-- With no budget restriction file present, ran
+  passed after the revision, with stdin from `/dev/null`: 28 tests, zero failures.
+- Deno fmt --check, lint and check on the revised Cargo regression passed.
+  Earlier checks on both changed test files passed, along with Bash syntax,
+  actionlint on the changed workflow and git diff --check.
+- Before the test-fixture revision, with no budget restriction file present, ran
   `timeout 1200 ./quality.sh < /dev/null`: exit 0. Rust checks/tests, hermetic
   tests, release build and Deno format/lint/check completed; Deno reported
   1,769 passed, 79 steps, zero failures. Coverage failed with
