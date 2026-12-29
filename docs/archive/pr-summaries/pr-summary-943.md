@@ -4,6 +4,7 @@ Removed automatic Cargo upgrades from the local quality gate, locked its
 dependency-resolving commands and nested hermetic tests, and pinned missing-tool
 installation to tarpaulin 0.35.4. Added executable regression coverage, the Deno
 permissions needed to run it locally and in CI, and matching documentation.
+
 Closes #943.
 
 ## Spec
