@@ -127,11 +127,12 @@ build, and the Deno format/lint/check/test steps:
 ./quality.sh
 ```
 
-Validation honours the committed `Cargo.lock`: dependency-resolving Cargo
+The quality gate honours the committed `Cargo.lock`: dependency-resolving Cargo
 commands use `--locked`, and a missing coverage tool is installed as
-`cargo install cargo-tarpaulin --locked --version 0.35.4`, matching CI. Dependency upgrades
-happen separately through reviewed dependency-update pull requests, rather than
-during validation.
+`cargo install cargo-tarpaulin --locked --version 0.35.4`, matching CI. Dependency
+upgrades happen separately through reviewed dependency-update pull requests.
+Coverage generation failures produce a warning and remain non-blocking; tool
+installation and the other Cargo checks must succeed.
 
 Keep running `./quality.sh` until it passes cleanly. On unattended machines,
 redirect stdin to avoid hangs: `./quality.sh < /dev/null`.
