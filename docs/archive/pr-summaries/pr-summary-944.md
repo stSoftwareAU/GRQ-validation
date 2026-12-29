@@ -1,129 +1,101 @@
 ## Summary
 
-Both CI tool installs pass npm's native `--min-release-age=1`, covering the
-tool and its registry-resolved transitive packages. Preserve the checkpointed
-workflow fix and add a real npm selection regression plus validator bypass cases.
-README, SECURITY and CHANGELOG document the control. Closes #944.
+The CI installs of `pa11y-ci` and `markdownlint-cli2` now pass npm's
+`--min-release-age=1`, so npm resolves each tool and every transitive package
+only from releases at least one day old. A parsed-workflow validator keeps the
+flag in place, an integration test proves the effect with real npm, and README,
+SECURITY and CHANGELOG describe the control.
+
+Closes #944
 
 ## Spec
 
 ### Intent and Rationale
 
-- Exact top-level pins did not quarantine floating transitive npm releases.
-  npm's native age control supplies the existing one-day policy without a new
-  manifest, lockfile or custom dependency selector.
-- Preserve the established Node execution path for pa11y and markdownlint;
-  no migration to Deno or claim of pa11y compatibility under Deno is made.
+- Both installs pinned the top-level package only, so npm picked the newest
+  in-range transitive release on each run. The flag applies the one-day policy
+  that `deno.json` `minimumDependencyAge` already sets for Deno dependencies.
+- The issue suggested `--before="$(date …)"`. An empty `--before=` only warns
+  and installs with no cutoff, so a failed `date` would fail open. The fixed
+  flag has no such case.
 
 ### Essential Design Decisions
 
-- Keep the existing Node 26.15.1 pins, action SHAs, Deno cache, read-only
-  permissions, checkout credential isolation and `--ignore-scripts` settings.
-- Require a preceding Node 26+ setup and one positive integer age flag. The
-  workflow validator permits only its supported install flags, rejecting
-  `--before` (which can override age), exclusions and abbreviated overrides.
-- The behavioural test executes both YAML install commands using real npm,
-  including global-install layout. A loopback registry serves inert fixture
-  packages; every scenario has its own prefix, cache and configuration files.
-- The integration test is explicitly invoked with loopback network permission;
-  it is separate from `quality.sh`'s top-level TypeScript glob. The parsed
-  workflow validator remains in the normal gate. No independent review was
-  dispatched: the issue has no acceptance-criteria heading and delegation was
-  prohibited for this executor.
+- npm before 11.10 ignores the flag without an error, so the validator also
+  requires a preceding `setup-node` on Node 26 or later.
+- The validator allows only a short list of install flags. It refuses
+  `--before`, age exclusions, abbreviated overrides, `npx` and `npm exec`.
+- A tool pin younger than a day fails the install. `SECURITY.md` says to wait,
+  with no override, because these tools run only in read-only checks.
+- The integration test needs loopback network access and npm 11.10 or later, so
+  it is run by its own command (in the README), not by `quality.sh` or CI. The
+  validator does run in both.
 
 ### Undiscoverable Facts
 
-- Intent revalidation: review — reviewed main@3d7a7d08cfa8 — since 2026-12-25T15:15:52Z (issue opened) — 3 overlapping, 0 cited by an owner, 0 delivered by this issue — INCOMPLETE: `a11y.yml` is named without a directory and is not a file at the root of main, so it was not checked; `markdown-lint.yml` is named without a directory and is not a file at the root of main, so it was not checked
-- Classification: **actionable**. Read the three commit patches and PRs through
-  `gh`: c250402f9b54/#968 adds caching; 74f2dfd0561c/#965 changes pin comments;
-  385944fb021b/#969 changes Actions publication evidence. None supplies npm age
-  selection or contradicts it. Full-path commit queries for both omitted YAML
-  paths returned only the first two commits. Current `INTENT.md` returned 404
-  and its commit query returned no entries.
-- Local runtimes: Deno 2.9.9, Node 24.24.0, npm 12.2.3. Node tag metadata confirms
-  CI's 26.15.1 bundles npm 11.21.3, and 26.0.0 bundles 11.12.1. Native
-  `min-release-age` support begins at npm 11.10; older npm can ignore it.
-- Graft's query returned no matches; its literal search and freshness check
-  reported no graph. Focused file reads were used instead.
+- Intent revalidation: review — reviewed main@e2cd5a58cc0a — since 2026-12-25T15:15:52Z (issue opened) — 3 overlapping, 0 cited by an owner, 0 delivered by this issue — INCOMPLETE: `a11y.yml` is named without a directory and is not a file at the root of main, so it was not checked; `markdown-lint.yml` is named without a directory and is not a file at the root of main, so it was not checked
+- Classification: **actionable**. None of the three commits (#968, #965, #969)
+  changes an npm install line. Querying both workflows by full path found only
+  #968 and #965. The repository has no `INTENT.md`.
+- CI's pinned Node 26.15.1 bundles npm 11.21.3; Node 26.0.0 bundles 11.12.1.
 
 ## Evidence
 
-Security regression test identifier:
-`tests/integration/npm_release_age_test.ts::workflow installs select old transitives and fail when only fresh releases exist`
+CI-only change: no UI file is touched, so there is no screenshot.
 
-With `origin/main` production workflows restored and the new test unchanged,
-this test failed: a11y selected transitive `1.1.0` (published one hour ago),
-expected `1.0.0` (48 hours old). With the fixed workflows it passed. Each of the
-local and global commands selects the older transitive; a fresh-only transitive
-fails with `ENOVERSIONS` and `No versions available for age-probe`; a fresh-only
-pinned tool fails with `ETARGET` naming that tool and version.
+Regression tests, each run with `deno test --no-check -A --filter`. Both failed
+with the base branch's workflows and passed at the head:
 
-The original trigger is closed: both install paths apply npm's one-day
-publication-age filter to registry dependency resolution before executing the
-installed tools. A publisher's new in-range registry release cannot bypass the
-window through its version number. There is no trivial flag bypass in these
-commands: neither sets `--before` or an age exclusion, and the validator rejects
-those changes. This is quarantine, not malware detection after the window.
+- `tests/npm_release_age_workflow_test.ts::"the a11y and markdown-lint npm installs hold back releases younger than a day"`
+  — on base: `npm install must pass --min-release-age=<days> exactly once`.
+- `tests/integration/npm_release_age_test.ts::"workflow installs select old transitives and fail when only fresh releases exist"`
+  — on base: npm installed the one-hour-old transitive `1.1.0`, not `1.0.0`.
+  At the head it passed with npm 12.2.3 and with npm 11.21.3, CI's version.
 
-The [npm configuration contract](https://docs.npmjs.com/cli/v11/using-npm/config/)
-documents the age unit and `before` precedence. The integration uses the real
-npm resolver rather than a reimplementation of that contract.
+**The original trigger is closed.** A malicious in-range transitive release is
+not eligible for either install during its first day. There is no trivial bypass:
+a publisher controls neither the workflow flag nor the publish time the registry
+records, and removing or overriding the flag in a workflow fails the validator.
+A malicious release still undetected after a day would be installed, the same
+limit as the repository's other 24-hour quarantines.
 
 ```mermaid
 flowchart LR
-    W[Workflow install command] --> N[npm one-day age filter]
-    N --> O[Eligible tool and transitive releases]
-    O --> I[Install with scripts disabled]
-    N --> F[No eligible release: nonzero failure]
+    W[Workflow npm install] --> A{Release at least one day old?}
+    A -- yes --> I[Install, scripts disabled]
+    A -- no --> O{Older in-range release?}
+    O -- yes --> I
+    O -- no --> F[Install fails]
 ```
 
 - #944: CI installs of pa11y-ci and markdownlint-cli2 resolve transitive npm
-  packages with no lockfile or age gate.
-- CI-only change; no visual surface changed. No secret, dependency, permission
-  or authentication changes were added by this executor.
+  packages with no lockfile or age gate (the only issue number the diff adds)
 
 ## Test Plan
 
-- [x] Added the integration test above; observed base failure and head success
-  with `deno test --allow-read --allow-write --allow-net=127.0.0.1 --allow-run=/bin/bash tests/integration/npm_release_age_test.ts`.
-  Its six scenarios cover eligible selection, fresh-transitive failure and
-  fresh-tool failure for each workflow command. Fixture archives are inert;
-  temporary resources are removed in `finally`.
-- [x] Extended `tests/npm_release_age_workflow_test.ts` with wrapped shell,
-  environment wrapper, absolute executable and multiline comment positives;
-  `--before`, abbreviated override and nested ungated install negatives;
-  printed documentation look-alikes. Existing declarations and assertions
-  remain. No test from main was removed or weakened.
-- [x] Targeted workflow regressions: 40 passed across that file,
-  `tests/a11y_workflow_test.ts` and `tests/markdown_lint_workflow_test.ts`.
-  The targeted read-only invocation reported its optional repository Markdown
-  lint as skipped; Markdown lint was subsequently run explicitly and passed.
-- [x] Corpus: every workflow YAML is checked by the normal validator test.
-  Base has the two expected ungated installs; head has two gated installs and
-  no additional npm installers. No observed false positives or false negatives
-  in the workflow corpus and listed variant fixtures. Archive Markdown and
-  TypeScript source are not workflow YAML inputs.
-- [x] Focused Deno format, lint and type checks passed; actionlint passed for
-  both changed workflows. Markdownlint passed over repository Markdown.
-- [x] `timeout 1080 ./quality.sh < /dev/null` exited 0, including Rust checks,
-  tests and release build, and 1,777 Deno tests. Its optional tarpaulin coverage
-  stage failed with `consistency check for reading counts failed` and
-  `parser failure: Nom(Satisfy)`; the existing gate explicitly continues past
-  that failure. The integration test was run separately again after formatting.
-- [x] Documentation sweep checked pa11y, markdownlint, quarantine and age-control
-  descriptions in README, SECURITY, CHANGELOG and workflow comments. The native
-  Deno `minimumDependencyAge` and Cargo/Actions quarantine helpers remain
-  separate owners of their existing policies; no twinned npm selector exists.
-
-## Deno regression avoided
-
-Used existing Deno YAML/assertion helpers and native Deno checks; added no Node
-manifest, installed dependency tree or test-framework dependency to the repo.
+- Added `tests/npm_release_age_workflow_test.ts` (7 tests). With the base
+  workflows 2 fail and 5 pass; at the head all 7 pass.
+  - Accepted: short, global, quoted, wrapped, `bash -c`, `env` and full-path
+    forms that carry the flag.
+  - Refused by the flag rule: missing, zero, empty, space-separated, duplicate
+    or commented-out flags, `--before`, exclusions, and nested installs.
+  - Refused by their own rules: `npx` and `npm exec`; Node 22, no `setup-node`,
+    or `setup-node` after the install.
+  - Ignored: `npm --version`, `npm config`, comments and printed text.
+- Added `tests/integration/npm_release_age_test.ts` (1 test). It runs both
+  workflow install commands against a local registry with inert packages. For
+  each command: an older transitive is chosen, a fresh-only transitive fails
+  with `ENOVERSIONS`, and a fresh-only tool fails with `ETARGET`.
+- Corpus: over every workflow file, the validator reports the changed install in
+  each of the two base workflows (0 false negatives) and nothing at the head
+  (0 false positives).
+- No existing test was edited.
+- `./quality.sh` exited 0, with 1777 Deno tests passed and 0 failed. Its
+  optional tarpaulin coverage step failed with `parser failure: Nom(Satisfy)`,
+  and the script continues past that.
+- Not checked: the two workflows on a GitHub runner, and `yarn` or `pnpm`
+  installs, which the validator does not cover and no workflow uses.
 
 ## Merge verification
 
-Not performed: push (not assigned), hosted workflow execution, exact CI-runtime
-integration or pa11y-under-Deno migration testing. Coverage generation failed
-as recorded above. Remaining risks: releases undetected after quarantine, and
-local npm 12 versus CI's npm 11 integration compatibility. Hosted CI and routine
-review remain pending; other local checks skipped: none.
+Pending until this pull request's CI and code review run.
