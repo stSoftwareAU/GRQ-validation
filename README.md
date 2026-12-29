@@ -1361,6 +1361,14 @@ freshly-published, unquarantined crate. CI tool installs (`cargo-tarpaulin`,
 each run. Crate bumps therefore arrive only through the quarantined Dependabot
 PRs above, never inline on a PR build.
 
+The two npm tools CI installs, `pa11y-ci` (`a11y.yml`) and `markdownlint-cli2`
+(`markdown-lint.yml`), have no lockfile, and neither Dependabot nor the gate
+above covers npm. Each install therefore pins an exact tool version and passes
+`--min-release-age=1`, so npm resolves the tool and its transitive packages only
+from releases at least one day old. An exact pin younger than that fails the
+install. npm before 11.10 ignores the flag, so those jobs need Node 26 or later;
+`tests/npm_release_age_workflow_test.ts` enforces both.
+
 ### Setup
 
 1. Enable GitHub Actions in your repository.

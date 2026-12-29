@@ -151,9 +151,15 @@ explicit pin already written into the tree. To override:
 2. Refresh `deno.lock` so the safe version is locked, then re-run
    `deno test --allow-read --allow-write --allow-run=/bin/bash tests/*.ts` before merging.
 
-In both channels the override is a documented, rehearsed path that keeps the
-audit and Code-Owner review in force — it relaxes only the age window, only for
-the single named dependency, and only for the duration of the incident PR.
+**npm CI tools — no override.** `a11y.yml` and `markdown-lint.yml` install their
+tools with `--min-release-age=1`, so a pin younger than 24 hours fails the
+install with `ETARGET`. These tools run only in read-only CI checks and ship
+nothing, so wait out the window.
+
+In the Cargo/Actions and Deno channels the override is a documented, rehearsed
+path that keeps the audit and Code-Owner review in force — it relaxes only the
+age window, only for the single named dependency, and only for the duration of
+the incident PR.
 
 A few minutes of this rehearsed procedure is enough — the goal is that a
 reporter knows who to tell and the team has an agreed steer for the

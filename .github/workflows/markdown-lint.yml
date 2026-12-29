@@ -94,9 +94,13 @@ jobs:
       # workspace, and an unpinned spec floats to whatever the registry serves
       # each run — the install-time code-execution pivot of the Shai-Hulud and
       # Axios npm incidents. markdownlint-cli2 is pure JS with no build step, so
-      # --ignore-scripts is safe and changes nothing functionally.
+      # --ignore-scripts is safe and changes nothing functionally. There is no
+      # lockfile, so --min-release-age=1 makes npm resolve the whole tree,
+      # transitive packages included, only from releases at least one day old,
+      # matching deno.json's minimumDependencyAge (Issue #944). npm before 11.10
+      # ignores the flag, so keep Node at 26 or later.
       - name: Install markdownlint-cli2
-        run: npm install -g --ignore-scripts markdownlint-cli2@0.22.1
+        run: npm install -g --ignore-scripts --min-release-age=1 markdownlint-cli2@0.22.1
       - name: Run markdownlint-cli2
         run: markdownlint-cli2
 
