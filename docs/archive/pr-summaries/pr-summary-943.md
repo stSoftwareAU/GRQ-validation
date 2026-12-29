@@ -2,8 +2,8 @@
 
 Removed automatic Cargo upgrades from validation, locked the dependency-resolving
 Cargo commands (including the hermetic-test helper), and pinned missing-tool
-installation to tarpaulin 0.35.4. Added an executable regression, CI permissions
-and validator coverage, and updated the contributor/test commands. Closes #943.
+installation to tarpaulin 0.35.4. Added an executable regression, Deno subprocess permissions
+and workflow validator coverage, and updated the contributor/test commands. Closes #943.
 
 ## Spec
 
@@ -29,7 +29,7 @@ and validator coverage, and updated the contributor/test commands. Closes #943.
 
 ### Undiscoverable Facts
 
-- Intent revalidation: review — reviewed main@ae1a7cf736e9 — since 2026-12-25T15:15:50Z (issue opened) — 12 overlapping, 0 cited by an owner, 0 delivered by this issue — INCOMPLETE: `build.rs` is named without a directory and is not a file at the root of main, so it was not checked; `ci.yml` is named without a directory and is not a file at the root of main, so it was not checked
+- Intent revalidation: review — reviewed main@b80d1ed6e0fc — since 2026-12-25T15:15:50Z (issue opened) — 12 overlapping, 0 cited by an owner, 0 delivered by this issue — INCOMPLETE: `build.rs` is named without a directory and is not a file at the root of main, so it was not checked; `ci.yml` is named without a directory and is not a file at the root of main, so it was not checked
 - Classification: **actionable**. Read the listed commits and associated PRs:
   ee1530e95423/#967, 74f2dfd0561c/#965, 69d7cae438bd/#962,
   e56b8a55b1e4/#953, b296fcb7e9c6/#952, bc10b4cbf9f3/#948,
@@ -56,7 +56,7 @@ CLI/build validation change; no visual surface changed.
 Security finding: `SEC-176e982c33b6` (CWE-829). Security regression identifier:
 
 `tests/quality_cargo_lock_test.ts::quality.sh honours Cargo.lock with installed and missing coverage tools`
-failed in a disposable fixture against `origin/main@ae1a7cf736e9` production
+failed in a disposable fixture against `origin/main@b80d1ed6e0fc` production
 scripts, recording an unexpected `update` invocation. The same test passed on
 the branch head. Both runs used the branch's identical test and stubs; real
 Cargo was never invoked by this regression.
@@ -111,7 +111,7 @@ flowchart LR
   79 steps, zero failures). Coverage parsing failed
   as recorded above; the existing Markdown lint subprocess check also reported
   its permission-based skip. Neither is claimed as a passing check here.
-- [x] Cargo.lock and deno.lock remained unchanged. Documentation sweep covered
+- [x] Cargo.lock and deno.lock remained unchanged during this run. Documentation sweep covered
   quality.sh, Cargo update wording, tarpaulin and Deno test commands; separate
   security-upgrade instructions and historical delivery records remain valid.
 
