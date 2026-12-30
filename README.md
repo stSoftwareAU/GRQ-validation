@@ -1167,9 +1167,13 @@ build inputs can save updated output under a new immutable key. Cargo still
 checks and builds the release binary on a hit. Separate OS/architecture/version
 keys cache the `cargo-tarpaulin` 0.35.4 and `cargo-cyclonedx` 0.5.9 binaries;
 their locked installs run only without an exact hit. Coverage and SBOM
-generation still run on a hit. Coverage remains non-blocking; release builds and
-SBOM generation remain blocking. Cache reuse and runtime savings need
-verification on GitHub runners.
+generation still run on a hit. Coverage tool installation and report generation
+remain non-blocking. Rust coverage uploads use `files: ./coverage/cobertura.xml`
+and pass `secrets.CODECOV_TOKEN` directly to Codecov. Upload errors fail the
+coverage job, except on Dependabot runs (`github.actor == 'dependabot[bot]'`),
+where unavailable Actions secrets can prevent authentication and upload errors
+remain non-blocking. Release builds and SBOM generation remain blocking. Cache
+reuse and runtime savings need verification on GitHub runners.
 
 For eligible Rust-changing runs, `test` (still named **Test and Quality Checks**)
 and `coverage` start after `check-changes`. The release build waits for
