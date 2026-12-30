@@ -7,8 +7,8 @@
 // that mirrors the Deno `--minimum-dependency-age` approach: it checks the
 // upstream publish timestamp of every *external* bumped dependency against a
 // 24h VIBE_BUMP_QUARANTINE_HOURS threshold and fails closed when the age is
-// too fresh or cannot be verified. Internal stSoftwareAU/* dependencies
-// bypass the quarantine and update immediately.
+// too fresh or cannot be verified. Internal stSoftwareAU/* Actions bypass the
+// quarantine and update immediately; sourced Cargo crates have no exemption.
 //
 // These tests exercise decision logic and the real timestamp resolver with
 // deterministic HTTP responses, without external network access.
@@ -62,9 +62,9 @@ Deno.test("parseQuarantineHours rejects non-positive or non-numeric input", () =
 
 // --- isInternal -----------------------------------------------------------
 
-Deno.test("isInternal recognises internal Cargo crates", () => {
-  assert(isInternal("cargo", "stsoftware-core"));
-  assert(isInternal("cargo", "stSoftware-utils"));
+Deno.test("isInternal grants no Cargo name exemptions", () => {
+  assert(!isInternal("cargo", "stsoftware-core"));
+  assert(!isInternal("cargo", "stSoftware-utils"));
   assert(!isInternal("cargo", "serde"));
   assert(!isInternal("cargo", "tokio"));
 });
@@ -109,10 +109,11 @@ Deno.test("evaluateBump quarantines a too-fresh external crate", () => {
   assertEquals(e.ageHours, 6);
 });
 
-Deno.test("evaluateBump bypasses internal dependencies regardless of age", () => {
+Deno.test("evaluateBump bypasses internal Actions regardless of age", () => {
   const e = evaluateBump(
     bump({
-      name: "stsoftware-core",
+      ecosystem: "github-actions",
+      name: "stSoftwareAU/action",
       publishedAt: "2026-06-17T23:30:00Z", // 30min old
     }),
     NOW,
@@ -141,13 +142,18 @@ Deno.test("violations collects only the blocking evaluations", () => {
   const bumps: Bump[] = [
     bump({ name: "serde", publishedAt: "2026-06-10T00:00:00Z" }), // ok
     bump({ name: "tokio", publishedAt: "2026-06-17T20:00:00Z" }), // fresh
-    bump({ name: "stsoftware-x", publishedAt: "2026-06-17T20:00:00Z" }), // internal
+    bump({ name: "stsoftware-x", publishedAt: "2026-06-17T20:00:00Z" }), // fresh
+    bump({
+      ecosystem: "github-actions",
+      name: "stSoftwareAU/action",
+      publishedAt: "2026-06-17T20:00:00Z",
+    }), // internal
     bump({ name: "log", publishedAt: null }), // unknown
   ];
   const evals = evaluateBumps(bumps, NOW, 24);
   const blocked = violations(evals);
   const names = blocked.map((e) => e.bump.name).sort();
-  assertEquals(names, ["log", "tokio"]);
+  assertEquals(names, ["log", "stsoftware-x", "tokio"]);
 });
 
 Deno.test("evaluateBumps with no bumps yields no violations", () => {
@@ -361,6 +367,61 @@ async function withApi(
   }
 }
 
+Deno.test("sourced stsoftware-x Cargo releases require verifiable quarantine age", async () => {
+  const lock = `version = 4
+[[package]]
+name = "stsoftware-x"
+version = "1.0.0"
+source = "${REGISTRY}"
+`;
+  for (
+    const [publishedAt, verdict, ageHours, reason] of [
+      [
+        "2026-06-17T23:30:00Z",
+        "quarantined",
+        0.5,
+        "published 0.5h ago, under the 24h quarantine",
+      ],
+      [
+        "2026-06-17T00:00:00Z",
+        "ok",
+        24,
+        "published 24.0h ago, clears the 24h quarantine",
+      ],
+      [
+        null,
+        "unknown",
+        null,
+        "upstream publish time could not be resolved — failing closed",
+      ],
+    ] as const
+  ) {
+    await withApi((url) => {
+      if (url.href !== "https://crates.io/api/v1/crates/stsoftware-x/1.0.0") {
+        throw new Error(`Unexpected API request: ${url}`);
+      }
+      if (publishedAt === null) throw new Error("crates.io unavailable");
+      return { version: { created_at: publishedAt } };
+    }, async () => {
+      const resolved = await resolvePublishTimes(diffCargoLock("", lock));
+      assertEquals(resolved, [{
+        ecosystem: "cargo",
+        name: "stsoftware-x",
+        version: "1.0.0",
+        publishedAt,
+      }]);
+      const evaluations = evaluateBumps(resolved, NOW, 24);
+      assertEquals(evaluations[0].verdict, verdict);
+      assertEquals(evaluations[0].ageHours, ageHours);
+      assertEquals(evaluations[0].reason, reason);
+      assertEquals(
+        violations(evaluations),
+        verdict === "ok" ? [] : evaluations,
+      );
+    });
+  }
+});
+
 async function actionEvaluation() {
   const resolved = await resolvePublishTimes([bump({
     ecosystem: "github-actions",
@@ -552,7 +613,7 @@ Deno.test("resolvePublishTimes blocks HTTP JSON and network failures at each evi
   }
 });
 
-Deno.test("resolvePublishTimes preserves Cargo timestamps and internal exemptions", async () => {
+Deno.test("resolvePublishTimes preserves Cargo timestamps and internal Action exemptions", async () => {
   const original = globalThis.fetch;
   globalThis.fetch = () => {
     return Promise.resolve(
@@ -567,10 +628,12 @@ Deno.test("resolvePublishTimes preserves Cargo timestamps and internal exemption
     ]);
     assertEquals(evaluateBumps(resolved, NOW, 24).map((e) => e.verdict), [
       "ok",
-      "internal",
+      "ok",
       "internal",
     ]);
     assertEquals(resolved[0].publishedAt, "2026-06-16T00:00:00Z");
+    assertEquals(resolved[1].publishedAt, "2026-06-16T00:00:00Z");
+    assertEquals(resolved[2].publishedAt, null);
   } finally {
     globalThis.fetch = original;
   }

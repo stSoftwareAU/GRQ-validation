@@ -3,9 +3,8 @@
 // Verify .github/dependabot.yml exists, parses as YAML, declares schema
 // version 2, and covers the Cargo crate ecosystem (the previously
 // unmanaged gap) with a weekly schedule and a release-age quarantine.
-// Internal stSoftwareAU/* dependencies must bypass the quarantine so
-// they update immediately, mirroring the deno.json minimumDependencyAge
-// policy used for the Deno ecosystem.
+// Cargo names must grant no quarantine exemption. Internal stSoftwareAU/*
+// Actions bypass the quarantine so they update immediately.
 
 import { assert, assertEquals } from "@std/assert";
 import { parse as parseYaml } from "@std/yaml";
@@ -73,13 +72,18 @@ Deno.test("dependabot Cargo updates are gated behind a release-age quarantine (I
     cooldown,
     "cargo updates must declare a cooldown to quarantine fresh releases",
   );
-  // Supply-chain quarantine: external crates published less than 24h ago
+  // Supply-chain quarantine: crates published less than 24h ago
   // (default-days >= 1) are held back rather than auto-bumped, blunting the
   // "dormant package republished by a hijacked account" attack shape.
   assert(
     typeof cooldown!["default-days"] === "number" &&
       cooldown!["default-days"]! >= 1,
     "cargo cooldown default-days must be at least 1 (24h quarantine)",
+  );
+  assertEquals(
+    cooldown!.exclude ?? [],
+    [],
+    "cargo cooldown must not exclude crate names from the quarantine",
   );
 });
 

@@ -18,8 +18,8 @@ the Deno ecosystem's existing `--minimum-dependency-age=P1D` gate:
   fetches each one's upstream publish time (crates.io `created_at` / the
   GitHub commit date at that revision), and **fails closed** when a bump is younger than
   `VIBE_BUMP_QUARANTINE_HOURS` (default 24h) or its age cannot be verified.
-  Internal `stSoftwareAU/*` dependencies bypass the quarantine and update
-  immediately.
+  At that revision, internal `stSoftwareAU/*` dependencies bypassed the
+  quarantine and updated immediately.
 - **`.github/workflows/bump-quarantine-gate.yml`** — runs the gate on every
   pull request with a 24h window, actions pinned to 40-char SHAs.
 - **`.github/dependabot.yml`** & **`README.md`** — the `cooldown` block is
@@ -33,6 +33,10 @@ requires a published immutable release whose tag resolves to the pinned SHA and
 uses its `published_at`. Release-less or mutable-only Actions are unverifiable
 and block the bump; commit dates cannot establish release age.
 
+The Cargo name-prefix exemption was removed by #945: sourced Cargo crates now
+require age evidence regardless of their names. The `stSoftwareAU/*` Action
+owner exemption and workspace-local package handling remain in place.
+
 ## Evidence
 
 This is a backend/CI change with no web interface, so no screenshot applies.
@@ -41,7 +45,7 @@ gate against `origin/main` (no bumps detected → exit 0).
 
 ```mermaid
 flowchart TD
-    A[Dependency-bump PR] --> B{Internal stSoftwareAU/* dep?}
+    A[Dependency-bump PR] --> B{Action owned by stSoftwareAU?}
     B -- Yes --> P[Bypass: update now]
     B -- No --> C[Fetch upstream publish time]
     C --> D{Age >= 24h and verifiable?}
