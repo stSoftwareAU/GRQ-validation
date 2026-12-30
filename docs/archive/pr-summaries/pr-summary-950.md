@@ -37,9 +37,9 @@ Part of #950
 - Completed the omitted API history queries for `.github/workflows/deno-quality.yml`
   and `coverage/cobertura.xml`. The latter is generated, not committed.
   `INTENT.md` is absent locally and returned API 404; its history query was empty.
-- Graft tools were unavailable. The branch has a remote-tracking ref, but no
-  qualifying hosted run exists for either changed commit. PR creation belongs
-  to the completion worker, so no resulting upload log is available this pass.
+- During implementation, graft tools were unavailable and no qualifying hosted
+  run was found for either changed commit. Accepted-upload verification remains
+  pending; this merge pass did not inspect hosted job logs.
 
 ## Evidence
 
@@ -60,8 +60,8 @@ Workflow configuration only; no visual surface changed.
   `fe8436e7e07a8e0e4c0c75db94789154217afae3` and implementation commit
   `51b820ed13a5d74e4ec176e633f65efe92a01714`. The workflow accepts pushes only
   to `main` or `milestone/**`, so pushing this issue branch alone does not
-  qualify. PR creation is reserved for the completion worker. Neither commit
-  has a coverage job log that can confirm an accepted upload.
+  qualify. Those implementation-time queries found no coverage job log confirming an
+  accepted upload. This merge pass did not repeat the hosted-run queries.
 
 ```mermaid
 flowchart LR
@@ -98,7 +98,7 @@ No `CODING-STANDARDS.md` exists in this repository. Review covered the available
 `CONTRIBUTING.md`, README conventions and lint configuration.
 
 - **violation** — Notable behaviour changes require an Unreleased changelog
-  entry (`CONTRIBUTING.md:285`). — evidence: `CHANGELOG.md:207` — reason: fixed in this diff
+  entry (`CONTRIBUTING.md:285`). — evidence: `CHANGELOG.md` — reason: fixed in this diff
 - **clean** — The Standards reviewer rechecked the full diff after the changelog
   fix and found workflow inputs, SHA pins, token scope, Dependabot exception,
   parsed-YAML regression tests, README accuracy, summary, Australian spelling
@@ -125,9 +125,9 @@ No `CODING-STANDARDS.md` exists in this repository. Review covered the available
   produced 28 passes and two failures: `Codecov files must select the generated report`.
   After the fix the same command passed all 30 tests. This reproduces the
   configuration defect, not Codecov's remote authentication response.
-- [x] This pass: `deno test --allow-read tests/ci_workflow_test.ts < /dev/null`
+- [x] Implementation pass: `deno test --allow-read tests/ci_workflow_test.ts < /dev/null`
   passed all 30 tests; `actionlint .github/workflows/ci.yml < /dev/null` passed.
-- [x] This pass: `markdownlint-cli2 CHANGELOG.md docs/archive/pr-summaries/pr-summary-950.md < /dev/null`
+- [x] Implementation pass: `markdownlint-cli2 CHANGELOG.md docs/archive/pr-summaries/pr-summary-950.md < /dev/null`
   passed across 351 files with zero issues; `git diff --check` passed.
 - [x] Targeted `deno fmt --check`, `deno lint` and `deno check` on
   `tests/ci_workflow_test.ts`, plus `actionlint .github/workflows/ci.yml`: passed.
@@ -146,6 +146,21 @@ No `CODING-STANDARDS.md` exists in this repository. Review covered the available
 
 Used native Deno checks and the existing YAML workflow helpers.
 
+## Merge resolution
+
+- Merged the base branch while retaining the Codecov workflow, README,
+  changelog and workflow-validator changes in this PR's diff.
+- Reconciled the competing automated version bumps as Rust `0.1.77` and
+  dashboard `1.1.156`. These give the combined change a fresh release identity
+  and keep HTML script queries, service-worker registration and cache keys
+  aligned, as required by the existing Version Bump workflow (#323, #818).
+- Regenerated the workspace lock record with `cargo update --workspace`;
+  external dependency records are unchanged. The initial offline attempt failed
+  because the local crates.io index lacked `anyhow`; the online retry succeeded.
+- Preserved the base branch's diagnostic-script removal and all its test changes.
+  No tests or assertions were altered by the conflict resolution.
+- Merge-pass tests and quality checks are left to the worker's required checks.
+
 ## Merge verification
 
 - Pending: hosted CI and routine code review. Inspect the ordinary-run upload
@@ -154,7 +169,8 @@ Used native Deno checks and the existing YAML workflow helpers.
 - #970: Pinned tarpaulin 0.35.4 fails to parse coverage from Rust 1.99.1 — open
   and already tracks the observed local generation failure. This change exposes
   upload failures; it does not repair that separate tool compatibility problem.
-- Not performed this pass: push, PR creation, accepted hosted Codecov upload or
-  a hosted Dependabot failure. The existing remote-tracking branch has no
-  qualifying workflow run. Remaining risk: report generation or unavailable/
-  invalid upload credentials can now make an ordinary coverage job fail visibly.
+- Not performed in this merge pass: tests, quality gate, commit, push, accepted
+  hosted Codecov upload or a hosted Dependabot failure. The worker owns the
+  checks, merge commit and push. Remaining risk: report generation or
+  unavailable/invalid upload credentials can now make an ordinary coverage job
+  fail visibly.
