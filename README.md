@@ -1316,9 +1316,9 @@ reviewable update PRs for the **Cargo** crate ecosystem (`Cargo.toml` /
 `Cargo.lock`) and the **GitHub Actions** ecosystem on a weekly schedule. Each
 ecosystem applies a 24-hour `cooldown` (release-age quarantine) so a
 freshly-published — possibly hijacked — crate or action is held back rather than
-auto-bumped within the same window. Internal `stSoftwareAU/*` dependencies are
-excluded from the cooldown so they update immediately, mirroring the
-`minimumDependencyAge` policy that `deno.json` applies to the Deno ecosystem.
+auto-bumped within the same window. Internal `stSoftwareAU/*` Actions are
+excluded from the cooldown so they update immediately. Cargo crate names grant
+no exemption: a name prefix on crates.io does not prove organisation ownership.
 
 Because Dependabot's `cooldown` keyword is an in-preview, non-native age gate,
 the **Dependency Quarantine Gate** workflow (`bump-quarantine-gate.yml`) backs
@@ -1336,14 +1336,16 @@ receive an unverifiable blocking verdict; waiting alone cannot clear it.
 Discovery parses YAML, includes sub-path Actions and retains distinct pins for
 repeated repositories. Local Actions and Docker references are outside this
 GitHub-release lookup.
-Internal `stSoftwareAU/*` dependencies bypass the gate and update
-immediately. This mirrors the Deno ecosystem's `--minimum-dependency-age=P1D`
-gate so the Cargo and Actions ecosystems no longer rely on the `cooldown`
-keyword alone.
+Internal `stSoftwareAU/*` Actions bypass the gate and update
+immediately. Sourced Cargo crates, including those named `stsoftware*`, must
+clear the age check; workspace-local packages with no lockfile `source` remain
+outside upstream release checks. The Cargo and Actions ecosystems therefore
+have release-age checks alongside Deno's `--minimum-dependency-age=P1D` gate,
+without relying on the `cooldown` keyword alone.
 
 ```mermaid
 flowchart TD
-    A[Dependency-bump PR] --> B{Internal stSoftwareAU/* dep?}
+    A[Dependency-bump PR] --> B{Action owned by stSoftwareAU?}
     B -- Yes --> P[Bypass: update now]
     B -- No --> C[Fetch upstream publish time]
     C --> D{Age &ge; 24h and verifiable?}

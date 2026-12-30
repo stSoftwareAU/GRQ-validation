@@ -8,9 +8,8 @@
 # Supply-chain quarantine: `cooldown.default-days: 1` holds back any
 # external release published less than 24h ago, so a freshly-hijacked
 # crate or action cannot land in an auto-opened PR within the same window.
-# Internal stSoftwareAU/* dependencies are excluded from the cooldown so
-# they update immediately, mirroring the deno.json minimumDependencyAge
-# policy used for the Deno ecosystem.
+# Internal stSoftwareAU/* Actions are excluded from the cooldown so they
+# update immediately. Cargo crate names grant no exemption.
 #
 # Semgrep's p/default rule wants `default-days: 7`; the `nosemgrep` markers
 # below keep the fleet's documented 24h (VIBE_BUMP_QUARANTINE_HOURS) policy,
@@ -31,11 +30,8 @@ updates:
       interval: "weekly"
     open-pull-requests-limit: 10
     cooldown:
-      # 24h release-age quarantine for external crates.
+      # 24h release-age quarantine for all crates.
       default-days: 1 # nosemgrep: package_managers.dependabot.dependabot-missing-cooldown.dependabot-missing-cooldown
-      # Internal stSoftwareAU crates bypass the quarantine (update now).
-      exclude:
-        - "stsoftware*"
     groups:
       cargo-dependencies:
         patterns:

@@ -5,6 +5,10 @@ resolves to the pinned SHA, rather than publisher-controlled commit dates.
 Parse Action references as YAML, retaining sub-paths' repository identity and
 multiple pins per repository. Closes #942.
 
+The Cargo exemption preserved by this historical change was subsequently
+removed by #945. Sourced Cargo crates now require age evidence regardless of
+their names; internal `stSoftwareAU/*` Actions retain their owner exemption.
+
 ## Spec
 
 ### Intent and Rationale

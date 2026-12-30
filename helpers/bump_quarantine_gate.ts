@@ -15,8 +15,8 @@
 // computes which external Cargo crates and GitHub Actions changed, fetches
 // each one's upstream publish timestamp (verified immutable releases for
 // Actions), and *fails closed* when a bump is younger than VIBE_BUMP_QUARANTINE_HOURS (default 24h) or its age cannot be
-// verified. Internal stSoftwareAU/* dependencies bypass the quarantine and
-// update immediately, matching the deno.json minimumDependencyAge policy.
+// verified. Internal stSoftwareAU/* Actions bypass the quarantine and update
+// immediately. Sourced Cargo crates have no name-based exemption.
 //
 // The cooldown block in .github/dependabot.yml is retained as defence in
 // depth — this gate does not replace it, it backs it with a primitive that
@@ -69,16 +69,12 @@ export function parseQuarantineHours(raw: string | undefined): number {
 }
 
 /**
- * Internal stSoftwareAU dependencies bypass the quarantine. For Cargo this is
- * any crate whose name begins with `stsoftware`; for Actions it is any
- * `owner/repo` owned by `stSoftwareAU`. Matching is case-insensitive.
+ * Only Actions owned by stSoftwareAU bypass the quarantine (case-insensitive).
+ * Cargo crate names do not establish ownership and grant no exemption.
  */
 export function isInternal(ecosystem: Ecosystem, name: string): boolean {
-  const lower = name.toLowerCase();
-  if (ecosystem === "github-actions") {
-    return lower.startsWith("stsoftwareau/");
-  }
-  return lower.startsWith("stsoftware");
+  return ecosystem === "github-actions" &&
+    name.toLowerCase().startsWith("stsoftwareau/");
 }
 
 /** Whole-and-fractional hours between `publishedAt` and `now`, or null. */
