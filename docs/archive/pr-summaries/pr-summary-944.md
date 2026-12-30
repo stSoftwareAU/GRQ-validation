@@ -43,7 +43,10 @@ and documentation. Closes #944.
 - The integration test is **not automatic**: `quality.sh` and
   `.github/workflows/deno-quality.yml` run `tests/*.ts`, excluding its nested
   directory and loopback-network requirement. The top-level validator runs in
-  both. The integration command is documented in README.
+  both. README and CONTRIBUTING previously documented the suite as `tests/`,
+  which would collect the nested test without network permission. Both now give
+  the `tests/*.ts` command that `quality.sh` runs, including `--allow-env`, and
+  list the integration command separately with its npm 11.10+ requirement.
 
 ## Evidence
 
@@ -105,6 +108,11 @@ transitive npm packages with no lockfile or age gate; #970 — Pinned tarpaulin
   `consistency check for reading counts failed` / `parser failure: Nom(Satisfy)`;
   the gate explicitly continues. This separate pre-existing defect is tracked
   by [#970](https://github.com/stSoftwareAU/GRQ-validation/issues/970).
+- [x] Documented commands: at the previous head, the old `tests/` command failed
+  nine tests: this integration test for missing network access and eight in
+  `tests/bump_quarantine_gate_test.ts` for missing `--allow-env`. The corrected
+  suite command passes all **1,777** tests, and the separate integration command
+  passes under npm 12.2.3.
 
 Security check: no new dependency, secret access or privileged operation;
 fixture subprocesses use empty configuration, isolated temporary directories
