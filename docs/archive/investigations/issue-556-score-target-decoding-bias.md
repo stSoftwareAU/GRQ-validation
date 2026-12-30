@@ -6,6 +6,10 @@ score→target decode lives upstream in the training repository (the upstream
 decode code, called from the upstream scoring app); this repo holds only the
 already-decoded Target in each score TSV._
 
+> The scripts, tests, `deno task` commands and diagnostic-only helpers named
+> below were deleted in issue #956. To run them again, check out commit
+> `5ecb9427e027bd21ec1e5f1c39fe4313d03bb596`, which still has them.
+
 ## TL;DR
 
 **Decoding is ruled out as a source of the Target-over-Actual gap.** Over the

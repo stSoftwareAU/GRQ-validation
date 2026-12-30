@@ -3,8 +3,8 @@
 // repository. Those files ship to the public, so naming `GRQ/src/…` paths (and
 // line numbers within them) points readers at code they cannot see.
 //
-// The comments must still explain the ported training semantics — the fix is a
-// reword to concept level, not a deletion — so both halves are asserted here.
+// The comments must still explain the ported training semantics, not just drop
+// the citations, so the volume_recommend.js explanations are asserted here.
 
 import { assert, assertEquals } from "@std/assert";
 
@@ -90,27 +90,8 @@ function flatten(text: string): string {
 }
 
 Deno.test("the dashboard JS still documents the ported training semantics", async () => {
-  const projection = flatten(
-    await Deno.readTextFile(`${DOCS_DIR}/projection.js`),
-  );
   const volume = flatten(
     await Deno.readTextFile(`${DOCS_DIR}/volume_recommend.js`),
-  );
-
-  // projection.js keeps the three concept-level explanations that replaced the
-  // path citations: the trained low-price basis, the close denominator and the
-  // flat quarterly dividend credit.
-  assert(
-    /price basis the GRQ model is TRAINED on/.test(projection),
-    "projection.js must still explain the trained intraday-low price basis",
-  );
-  assert(
-    /close on the score date/.test(projection),
-    "projection.js must still explain the trained close denominator",
-  );
-  assert(
-    /yearOfDividends \/ 4/.test(projection),
-    "projection.js must still explain the flat quarterly dividend credit",
   );
 
   // volume_recommend.js keeps its ported-definition provenance and the single

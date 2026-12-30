@@ -1,12 +1,8 @@
-// Guards issue #783: the diagnostic scripts must not cite internal source-file
-// paths of the private upstream prediction/training repository.
+// Guards issue #783: no TypeScript file under scripts/ may cite internal
+// source-file paths of the private upstream prediction/training repository.
 //
-// This public repository cannot point readers at files they are unable to see,
-// so every header comment that documented the ported training semantics by
-// naming `GRQ/src/…` (often with line numbers) is reworded to concept level.
-// The tests read the shipped script text — the text IS the artefact under test
-// — and assert both halves of the fix: the private citations are gone, and the
-// concept-level explanation that replaced them survives.
+// This public repository cannot point readers at files they are unable to see.
+// The tests read the shipped script text, which is the artefact under test.
 
 import { assert } from "@std/assert";
 
@@ -32,7 +28,7 @@ async function scriptFiles(): Promise<string[]> {
   return names;
 }
 
-Deno.test("diagnostic scripts cite no private upstream source paths", async () => {
+Deno.test("scripts cite no private upstream source paths", async () => {
   for (const file of await scriptFiles()) {
     const text = await Deno.readTextFile(file);
     assert(
@@ -48,7 +44,7 @@ Deno.test("diagnostic scripts cite no private upstream source paths", async () =
   }
 });
 
-Deno.test("diagnostic scripts cite no line numbers of private upstream sources", async () => {
+Deno.test("scripts cite no line numbers of private upstream sources", async () => {
   // e.g. "LearnUtilTypes.ts:19-39" or "ScoreApp.ts:473" — a `.ts` file name
   // followed by a line number is only ever an upstream citation here; this
   // repo's own scripts are referenced by path alone.
@@ -59,34 +55,5 @@ Deno.test("diagnostic scripts cite no line numbers of private upstream sources",
       match === null,
       `${file} must not cite a source line number (found "${match?.[0]}")`,
     );
-  }
-});
-
-Deno.test("diagnostic scripts still explain the ported training semantics", async () => {
-  // Each reworded header must keep describing the training-side behaviour it
-  // used to document by path, so the concept-level rewrite loses no meaning.
-  const expectations: Record<string, string[]> = {
-    "scripts/buy_price_denominator_diagnostic.ts": ["training", "CLOSE"],
-    "scripts/diagnose_buy_price_denominator.ts": ["training", "CLOSE"],
-    "scripts/diagnose_dividend_basis.ts": ["training", "yearOfDividends"],
-    "scripts/dividend_basis_diagnostic.ts": ["training", "yearOfDividends"],
-    "scripts/diagnose_price_basis.ts": ["trained", "LOW"],
-    "scripts/diagnose_score_target_decoding.ts": [
-      "training",
-      "profitRecommend",
-    ],
-    "scripts/score_target_decoding_diagnostic.ts": [
-      "training",
-      "profitRecommend",
-    ],
-  };
-  for (const [file, phrases] of Object.entries(expectations)) {
-    const text = await Deno.readTextFile(file);
-    for (const phrase of phrases) {
-      assert(
-        text.includes(phrase),
-        `${file} must still describe the training behaviour (missing "${phrase}")`,
-      );
-    }
   }
 });
