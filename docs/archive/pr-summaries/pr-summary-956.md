@@ -52,8 +52,11 @@ Closes #956
   `buyPriceCloseBasis`, `denominatorBasisOffsetPercent`,
   `horizonAsOfBasisOffsetPercent`, `trailingAnnualDividends` and
   `dividendBasisDifferencePercent`. No line is added or edited.
-- The README, `SECURITY.md`, `tests/fixtures/README.md`, the changelog and a few
-  code comments no longer point at the deleted files.
+- The README, `SECURITY.md`, `tests/fixtures/README.md` and a few code comments
+  no longer point at the deleted files.
+- The changelog gains a "Removed" entry for this change. Its unreleased #805
+  entry is deleted, because it only described the `diagnose-dividend-basis` task
+  that is now gone. `pr-summary-805.md` keeps that history.
 - The six archived investigations (#552 to #557) keep their text and gain a note
   naming a commit that still has the scripts.
 

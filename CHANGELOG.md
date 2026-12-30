@@ -166,13 +166,6 @@ and this project adheres to
   traffic-light column keeps a floor width with the emoji drawn above body-text
   size so 🔴 and 🟠 are distinguishable without zooming. The committed PWA
   screenshots were refreshed to match (Issue #842).
-- The dividend-basis diagnostic no longer defaults its dividend-history root to
-  a private sibling checkout. `computeDividendBasisDiagnostic` takes the root as
-  a **required** parameter, and `deno task diagnose-dividend-basis` resolves it
-  from the third positional argument or `GRQ_DIVIDEND_DATA_PATH` (hence the
-  added `--allow-env`), printing a usage message naming the argument, the
-  variable and the expected layout — and exiting non-zero — when neither is
-  supplied (Issue #805).
 - The four market-data/dividend integration tests
   (`tests/create_market_data_csv_test.rs`,
   `tests/create_market_data_long_csv_test.rs`, `tests/market_data_tests.rs`,
