@@ -123,7 +123,8 @@ Deno.test("workflow installs select old transitives and fail when only fresh rel
           cwd: dir,
           clearEnv: true,
           env: {
-            PATH: "/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin",
+            PATH: Deno.args[0] ??
+              "/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin",
             HOME: dir,
           },
           stdin: "null",

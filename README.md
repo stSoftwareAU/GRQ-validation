@@ -1377,6 +1377,9 @@ installed, run
 It checks older transitive selection and loud failure when the tool or its
 transitive dependency has only fresh releases. This explicit integration command
 is separate from `quality.sh`'s top-level TypeScript test glob.
+To test a separate npm installation, append
+`-- /absolute/npm/bin:/usr/local/bin:/usr/bin:/bin` to pass its executable search
+path without changing the host tools.
 
 ### Setup
 
