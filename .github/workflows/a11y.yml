@@ -154,9 +154,13 @@ jobs:
       # only build-time hook is puppeteer's postinstall Chrome download, which
       # PUPPETEER_SKIP_DOWNLOAD already no-ops (the scan launches the runner's
       # system Chrome via PUPPETEER_EXECUTABLE_PATH), so --ignore-scripts is
-      # safe and changes nothing functionally.
+      # safe and changes nothing functionally. There is no lockfile, so
+      # --min-release-age=1 makes npm resolve the whole tree, transitive packages
+      # included, only from releases at least one day old, matching deno.json's
+      # minimumDependencyAge (Issue #944). npm before 11.10 ignores the flag, so
+      # keep Node at 26 or later.
       - name: Install pa11y-ci
-        run: npm install --no-save --ignore-scripts pa11y-ci@4.1.1
+        run: npm install --no-save --ignore-scripts --min-release-age=1 pa11y-ci@4.1.1
         env:
           PUPPETEER_SKIP_DOWNLOAD: "true"
       # pa11y-ci has no --standard CLI flag (that is a pa11y option); the

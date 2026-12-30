@@ -280,6 +280,9 @@ and this project adheres to
   (Issue #495) but the dashboard never called `GRQShare.initShareButton(...)`,
   so a tap did nothing — no copy, no confirmation. `docs/app.js` now wires the
   button to the live selections via `shareState()` on init (Issue #515).
+- The `pa11y-ci` and `markdownlint-cli2` CI installs hold back npm releases
+  younger than one day, transitive packages included, with
+  `--min-release-age=1` (Issue #944).
 
 ### Removed
 
