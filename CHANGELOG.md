@@ -296,6 +296,10 @@ and this project adheres to
 - Dead CLI code in `src/main.rs`: the `--performance-only` flag (parsed but
   never read, so it silently did nothing) and the unreachable second
   `--calculate-performance` block (dominated by an earlier early-return).
+- The finished diagnostic scripts, their tests and `deno task diagnose-*`
+  tasks, the two one-off evidence generators (`scripts/gen_issue_*_evidence.ts`),
+  `scripts/debug/`, and the seven `docs/projection.js` helpers that only the
+  diagnostics called. The dashboard and daily data are unchanged (Issue #956).
 
 ## [0.1.10] - 2026-06-11
 

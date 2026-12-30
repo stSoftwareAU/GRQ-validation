@@ -71,9 +71,9 @@ const PRIVATE_DATA_ROOT_PATTERNS = [
  */
 const ALLOWLIST: Array<{ path: string; reason: string }> = [
   // Empty by design. The three former entries retired with issue #805 (#810):
-  // the two dividend diagnostics take a caller-supplied root and the #804
-  // hermetic gate writes its pattern as an alternation, so none of them spells
-  // a literal any more. This file's own source stays exempt via SELF.
+  // the two dividend diagnostics (deleted by #956) took a caller-supplied root,
+  // and the #804 hermetic gate writes its pattern as an alternation, so none of
+  // them spells a literal. This file's own source stays exempt via SELF.
 ];
 
 const ALLOWLISTED_PATHS = new Set(ALLOWLIST.map((entry) => entry.path));

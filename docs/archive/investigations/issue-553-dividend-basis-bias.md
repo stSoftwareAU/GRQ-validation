@@ -5,6 +5,10 @@ systematic Target-over-Actual measurement gap). The windowed credit lives in
 `GRQ-validation`; the flat training credit lives in the upstream training
 repository._
 
+> The scripts, tests, `deno task` commands and diagnostic-only helpers named
+> below were deleted in issue #956. To run them again, check out commit
+> `5ecb9427e027bd21ec1e5f1c39fe4313d03bb596`, which still has them.
+
 ## TL;DR
 
 Upstream training bakes a **flat** quarter of the trailing annual dividend,

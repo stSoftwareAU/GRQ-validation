@@ -1,7 +1,7 @@
 // Tests for genuine JavaScript syntax validation (issue #82).
 //
 // These assert behaviour of the real `checkJsSyntax` helper that replaced the
-// brittle source-grep regexes in scripts/debug/test_page_load.ts.
+// brittle source-grep regexes in a since-deleted debug script.
 import { assert, assertEquals } from "@std/assert";
 import { checkJsSyntax } from "../helpers/js_syntax.ts";
 
