@@ -37,9 +37,9 @@ Part of #950
 - Completed the omitted API history queries for `.github/workflows/deno-quality.yml`
   and `coverage/cobertura.xml`. The latter is generated, not committed.
   `INTENT.md` is absent locally and returned API 404; its history query was empty.
-- Graft tools were unavailable. No hosted run exists for this branch; push and
-  PR creation belong to the completion phase, so this pass cannot inspect the
-  resulting upload log.
+- Graft tools were unavailable. The branch has a remote-tracking ref, but no
+  qualifying hosted run exists for either changed commit. PR creation belongs
+  to the completion worker, so no resulting upload log is available this pass.
 
 ## Evidence
 
@@ -55,6 +55,13 @@ Workflow configuration only; no visual surface changed.
   expression as configuration; it does not emulate GitHub's expression engine.
 - Security: the token is scoped to the existing pinned upload action. No new
   commands, dependencies, permission grants or persisted credentials were added.
+- On 2026-12-30, GitHub Actions API queries for both `push` and `pull_request`
+  returned `workflow_runs: []` for the reviewed head
+  `fe8436e7e07a8e0e4c0c75db94789154217afae3` and implementation commit
+  `51b820ed13a5d74e4ec176e633f65efe92a01714`. The workflow accepts pushes only
+  to `main` or `milestone/**`, so pushing this issue branch alone does not
+  qualify. PR creation is reserved for the completion worker. Neither commit
+  has a coverage job log that can confirm an accepted upload.
 
 ```mermaid
 flowchart LR
@@ -68,11 +75,34 @@ flowchart LR
 
 ## Acceptance Criteria
 
-- **missing** — Confirm in the job log that the upload is accepted. — reason:
-  external: after the completion phase pushes this branch and creates the PR,
-  GitHub Actions must execute the coverage job. Inspect the upload step with
-  `gh run view <run-id> --repo stSoftwareAU/GRQ-validation --job <coverage-job-id> --log`
-  and record Codecov's accepted-upload response.
+<!-- vibe-spec-review inputs="diff+issue-body" -->
+
+- **met** — Replace `file:` with `files: ./coverage/cobertura.xml`. — evidence:
+  `.github/workflows/ci.yml:225` and `tests/ci_workflow_test.ts::coverage runs independently of the release build` — reviewer: met
+- **met** — Add `token: ${{ secrets.CODECOV_TOKEN }}`. — evidence:
+  `.github/workflows/ci.yml:226` and `tests/ci_workflow_test.ts::Codecov upload validator accepts YAML layouts and rejects broken upload contracts` — reviewer: met
+- **met** — Surface ordinary-run upload failures. — evidence:
+  `.github/workflows/ci.yml:229` and `tests/ci_workflow_test.ts::Codecov upload validator accepts YAML layouts and rejects broken upload contracts` — reviewer: met
+- **met** — Keep the upload non-blocking for Dependabot-triggered runs. — evidence:
+  `.github/workflows/ci.yml:231` and `tests/ci_workflow_test.ts::Codecov upload validator accepts YAML layouts and rejects broken upload contracts` — reviewer: met
+- **missing** — Confirm in the job log that the upload is accepted. — reviewer: missing — reason:
+  GitHub Actions returned no push or PR runs for the reviewed head
+  `fe8436e7e07a8e0e4c0c75db94789154217afae3` or implementation commit
+  `51b820ed13a5d74e4ec176e633f65efe92a01714`; no accepted-upload job log exists.
+
+## Standards Review
+
+<!-- vibe-standards-review inputs="diff+CODING-STANDARDS.md" -->
+
+No `CODING-STANDARDS.md` exists in this repository. Review covered the available
+`CONTRIBUTING.md`, README conventions and lint configuration.
+
+- **violation** — Notable behaviour changes require an Unreleased changelog
+  entry (`CONTRIBUTING.md:285`). — evidence: `CHANGELOG.md:207` — reason: fixed in this diff
+- **clean** — The Standards reviewer rechecked the full diff after the changelog
+  fix and found workflow inputs, SHA pins, token scope, Dependabot exception,
+  parsed-YAML regression tests, README accuracy, summary, Australian spelling
+  and formatting compliant with the available repository guidance.
 
 ## Test Plan
 
@@ -95,6 +125,10 @@ flowchart LR
   produced 28 passes and two failures: `Codecov files must select the generated report`.
   After the fix the same command passed all 30 tests. This reproduces the
   configuration defect, not Codecov's remote authentication response.
+- [x] This pass: `deno test --allow-read tests/ci_workflow_test.ts < /dev/null`
+  passed all 30 tests; `actionlint .github/workflows/ci.yml < /dev/null` passed.
+- [x] This pass: `markdownlint-cli2 CHANGELOG.md docs/archive/pr-summaries/pr-summary-950.md < /dev/null`
+  passed across 351 files with zero issues; `git diff --check` passed.
 - [x] Targeted `deno fmt --check`, `deno lint` and `deno check` on
   `tests/ci_workflow_test.ts`, plus `actionlint .github/workflows/ci.yml`: passed.
   `markdownlint-cli2 README.md docs/archive/pr-summaries/pr-summary-950.md`:
@@ -120,6 +154,7 @@ Used native Deno checks and the existing YAML workflow helpers.
 - #970: Pinned tarpaulin 0.35.4 fails to parse coverage from Rust 1.99.1 — open
   and already tracks the observed local generation failure. This change exposes
   upload failures; it does not repair that separate tool compatibility problem.
-- Not performed: push, PR creation, accepted hosted Codecov upload or a hosted
-  Dependabot failure. Remaining risk: report generation or unavailable/invalid
-  upload credentials can now make an ordinary coverage job fail visibly.
+- Not performed this pass: push, PR creation, accepted hosted Codecov upload or
+  a hosted Dependabot failure. The existing remote-tracking branch has no
+  qualifying workflow run. Remaining risk: report generation or unavailable/
+  invalid upload credentials can now make an ordinary coverage job fail visibly.

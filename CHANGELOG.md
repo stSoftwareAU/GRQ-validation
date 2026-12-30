@@ -204,6 +204,10 @@ and this project adheres to
 
 ### Fixed
 
+- Rust Codecov uploads use the supported `files` input and pass
+  `secrets.CODECOV_TOKEN` directly to the upload action. Upload errors fail the
+  coverage job except on Dependabot-triggered runs (Issue #950).
+
 - PR-head scripts in the Version Bump workflow can no longer read the
   org-level `ACTIONS_PUSH` token: the `bump` job runs them with no secret and
   no persisted credentials, and a separate `push` job commits only the uploaded
