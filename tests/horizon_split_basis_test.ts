@@ -101,13 +101,13 @@ Deno.test("horizonPriceCurrentBasis returns null with no usable horizon point", 
   assertEquals(P.horizonPriceCurrentBasis([], SCORE), null);
 });
 
-// Issue #569: the dashboard's per-stock Actual (GRQValidator.calculateStockPerformance
-// / getStockReturnBreakdown) composes getBuyPrice (restated to current terms),
-// horizonPriceCurrentBasis (now also on the current basis) and
-// calculatePerformanceReturn. The GRQValidator methods need the DOM so they
-// cannot be loaded here, but they delegate entirely to these shared kernels, so
-// this exercises the exact same composition. A reconcilable post-horizon split
-// must NOT inflate the per-stock return.
+// Issue #569: the dashboard's per-stock Actual is composed from getBuyPrice
+// (restated to current terms), horizonPriceCurrentBasis and
+// calculatePerformanceReturn. This test checks those kernels in that same
+// composition. A reconcilable post-horizon split must NOT inflate the per-stock
+// return. The shipped methods (PortfolioCalculator.calculateStockPerformance /
+// getStockReturnBreakdown in docs/portfolio_calc.js) are tested in
+// tests/dashboard_actual_horizon_basis_test.ts.
 Deno.test("per-stock Actual composition is split-consistent across the horizon (issue #569)", () => {
   const market = marketWithPostHorizonSplit();
   const buy = P.getBuyPrice(market, SCORE);
