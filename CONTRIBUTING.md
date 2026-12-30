@@ -89,7 +89,10 @@ cargo test
 cargo test test_name
 
 # Run the Deno test suite (dashboard / workflow tests)
-deno test --allow-read --allow-write --allow-run=/bin/bash tests/
+deno test --allow-read --allow-env --allow-write --allow-run=/bin/bash tests/*.ts
+
+# Run the npm release-age integration test (needs npm 11.10 or later)
+deno test --allow-read --allow-write --allow-net=127.0.0.1 --allow-run=/bin/bash tests/integration/npm_release_age_test.ts
 
 # Verify the market-data/dividend tests stayed hermetic (also run by CI)
 ./scripts/check_hermetic_tests.sh

@@ -1361,6 +1361,26 @@ freshly-published, unquarantined crate. CI tool installs (`cargo-tarpaulin`,
 each run. Crate bumps therefore arrive only through the quarantined Dependabot
 PRs above, never inline on a PR build.
 
+The two npm tools CI installs, `pa11y-ci` (`a11y.yml`) and `markdownlint-cli2`
+(`markdown-lint.yml`), have no lockfile, and neither Dependabot nor the gate
+above covers npm. Each install therefore pins an exact tool version and passes
+`--min-release-age=1`, so npm resolves the tool and its transitive packages only
+from releases at least one day old. An exact pin younger than that fails the
+install. npm before 11.10 ignores the flag, so those jobs need Node 26 or later;
+`tests/npm_release_age_workflow_test.ts` enforces both and rejects install flags
+outside its supported allowlist, including `--before` and age exclusions.
+
+The separate integration regression runs the actual workflow install commands
+with real npm against an isolated loopback registry. With npm 11.10 or later
+installed, run
+`deno test --allow-read --allow-write --allow-net=127.0.0.1 --allow-run=/bin/bash tests/integration/npm_release_age_test.ts`.
+It checks older transitive selection and loud failure when the tool or its
+transitive dependency has only fresh releases. This explicit integration command
+is separate from `quality.sh`'s top-level TypeScript test glob.
+To test a separate npm installation, append
+`-- /absolute/npm/bin:/usr/local/bin:/usr/bin:/bin` to pass its executable search
+path without changing the host tools.
+
 ### Setup
 
 1. Enable GitHub Actions in your repository.
@@ -1492,7 +1512,10 @@ cargo test
 cargo test test_name
 
 # Run the Deno test suite (dashboard / workflow tests)
-deno test --allow-read --allow-write --allow-run=/bin/bash tests/
+deno test --allow-read --allow-env --allow-write --allow-run=/bin/bash tests/*.ts
+
+# Run the npm release-age integration test (needs npm 11.10 or later)
+deno test --allow-read --allow-write --allow-net=127.0.0.1 --allow-run=/bin/bash tests/integration/npm_release_age_test.ts
 
 # Verify the market-data/dividend tests stayed hermetic (also run by CI)
 ./scripts/check_hermetic_tests.sh
