@@ -1,7 +1,7 @@
 // Genuine JavaScript syntax validation (issue #82).
 //
 // Replaces the brittle "duplicate declaration" regexes that used to live in
-// scripts/debug/test_page_load.ts. Those regexes only matched two declarations
+// a since-deleted debug script. Those regexes only matched two declarations
 // that happened to be textually adjacent (`const x = …; const x`), so they
 // missed real duplicates and broke on any reformat. Compiling the source with
 // the JavaScript engine parses the WHOLE file and rejects genuine syntax
