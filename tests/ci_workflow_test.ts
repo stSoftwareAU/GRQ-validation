@@ -568,22 +568,7 @@ function assertIndependentCoverage(doc: Workflow): void {
     generation >= 0 && uploadIndex > generation,
     "upload follows XML coverage generation",
   );
-  const upload = steps[uploadIndex] as Record<string, unknown>;
-  assertEquals(
-    upload["continue-on-error"],
-    true,
-    "coverage upload is non-blocking",
-  );
-  assertEquals(
-    steps[uploadIndex].with?.fail_ci_if_error,
-    false,
-    "Codecov errors are non-blocking",
-  );
-  assertEquals(
-    steps[uploadIndex].with?.file,
-    "./coverage/cobertura.xml",
-    "upload generated report",
-  );
+  assertCoverageUpload(doc);
   const testSteps = workflowSteps(doc, "test");
   assert(
     !invokesTool(testSteps, "cargo", { args: ["cargo-tarpaulin"] }) &&
@@ -677,20 +662,6 @@ Deno.test("coverage validator accepts YAML layouts and rejects serialisation or 
         "other/tool@sha",
         "needs checkout and Rust",
       ],
-      [
-        "codecov/codecov-action@",
-        "continue-on-error",
-        false,
-        "upload is non-blocking",
-      ],
-      ["codecov/codecov-action@", "with", {
-        file: "./coverage/cobertura.xml",
-        fail_ci_if_error: true,
-      }, "Codecov errors are non-blocking"],
-      ["codecov/codecov-action@", "with", {
-        file: "wrong.xml",
-        fail_ci_if_error: false,
-      }, "upload generated report"],
     ] as const
   ) {
     const invalid = structuredClone(wrapped);
@@ -716,6 +687,95 @@ Deno.test("coverage validator accepts YAML layouts and rejects serialisation or 
     () => assertIndependentCoverage(serial),
     Error,
     "coverage work must leave test",
+  );
+});
+
+function assertCoverageUpload(doc: Workflow): void {
+  const upload = workflowSteps(doc, "coverage").find((step) =>
+    step.uses?.startsWith("codecov/codecov-action@")
+  );
+  assert(upload, "coverage must upload to Codecov");
+  assertEquals(
+    upload.with?.files,
+    "./coverage/cobertura.xml",
+    "Codecov files must select the generated report",
+  );
+  assertEquals(upload.with?.file, undefined, "Codecov file is unsupported");
+  assertEquals(
+    upload.with?.token,
+    "${{ secrets.CODECOV_TOKEN }}",
+    "Codecov token must reference the upload secret directly",
+  );
+  assertEquals(
+    upload.with?.fail_ci_if_error,
+    true,
+    "Codecov errors must fail the action",
+  );
+  assertEquals(
+    (upload as Record<string, unknown>)["continue-on-error"],
+    "${{ github.actor == 'dependabot[bot]' }}",
+    "only Dependabot upload errors may be non-blocking",
+  );
+}
+
+Deno.test("Codecov upload validator accepts YAML layouts and rejects broken upload contracts", () => {
+  const yaml = `jobs:
+  coverage:
+    steps:
+      # Comment blocks and step names do not change action inputs.
+      # A look-alike upload outside the coverage job is irrelevant.
+      - name: Publish Rust report
+        uses: codecov/codecov-action@pin
+        with: {files: ./coverage/cobertura.xml, token: "\${{ secrets.CODECOV_TOKEN }}", fail_ci_if_error: true}
+        continue-on-error: >-
+          \${{ github.actor == 'dependabot[bot]' }}
+  other:
+    steps:
+      - uses: codecov/codecov-action@pin
+        with: {file: wrong.xml, fail_ci_if_error: false}
+`;
+  const control = parseYaml(yaml) as Workflow;
+  assertCoverageUpload(control);
+  for (
+    const [field, value, message] of [
+      ["files", undefined, "files must select"],
+      ["files", "wrong.xml", "files must select"],
+      ["file", "./coverage/cobertura.xml", "file is unsupported"],
+      ["token", undefined, "token must reference"],
+      ["token", "${{ secrets.OTHER_TOKEN }}", "token must reference"],
+      ["fail_ci_if_error", undefined, "errors must fail"],
+      ["fail_ci_if_error", false, "errors must fail"],
+    ] as const
+  ) {
+    const invalid = structuredClone(control);
+    workflowSteps(invalid, "coverage")[0].with![field] = value;
+    assertThrows(() => assertCoverageUpload(invalid), Error, message);
+  }
+  for (
+    const value of [
+      undefined,
+      true,
+      false,
+      "${{ github.actor != 'dependabot[bot]' }}",
+      "${{ github.actor == 'other[bot]' }}",
+    ]
+  ) {
+    const invalid = structuredClone(control);
+    (workflowSteps(invalid, "coverage")[0] as Record<string, unknown>)[
+      "continue-on-error"
+    ] = value;
+    assertThrows(
+      () => assertCoverageUpload(invalid),
+      Error,
+      "only Dependabot upload errors may be non-blocking",
+    );
+  }
+  const missing = structuredClone(control);
+  missing.jobs!.coverage.steps = [];
+  assertThrows(
+    () => assertCoverageUpload(missing),
+    Error,
+    "coverage must upload to Codecov",
   );
 });
 
