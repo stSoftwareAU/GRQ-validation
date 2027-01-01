@@ -88,12 +88,10 @@ function assertPinnedInstall(runs: string, tool: string, source: string): void {
   );
 }
 
-Deno.test("ci.yml pins cargo tool installs to explicit versions with --locked (Issue #124)", async () => {
-  const runs = runText(await jobSteps(CI_PATH, "coverage")) + "\n" +
-    runText(await jobSteps(CI_PATH, "build"));
-  for (const tool of ["cargo-tarpaulin", "cargo-cyclonedx"]) {
-    assertPinnedInstall(runs, tool, "ci.yml");
-  }
+Deno.test("ci.yml pins inline cargo-cyclonedx installation with --locked (Issue #124)", async () => {
+  // Tarpaulin's installer is covered by tests/quality_cargo_lock_test.ts and tests/ci_workflow_test.ts.
+  const runs = runText(await jobSteps(CI_PATH, "build"));
+  assertPinnedInstall(runs, "cargo-cyclonedx", "ci.yml");
 });
 
 Deno.test("cargo-audit.yml pins cargo-audit install to an explicit version with --locked (Issue #124)", async () => {
