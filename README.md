@@ -1165,10 +1165,12 @@ include a hash of the runner's native CPU features, because `.cargo/config.toml`
 `Cargo.lock`, Cargo manifests, Rust sources and `.cargo/config.toml` so changed
 build inputs can save updated output under a new immutable key. Cargo still
 checks and builds the release binary on a hit. Separate OS/architecture/version
-keys cache the `cargo-tarpaulin` 0.35.4 and `cargo-cyclonedx` 0.5.9 binaries;
+keys cache the `cargo-tarpaulin` 0.39.0 and `cargo-cyclonedx` 0.5.9 binaries;
 their locked installs run only without an exact hit. Coverage and SBOM
-generation still run on a hit. Coverage tool installation and report generation
-remain non-blocking. Rust coverage uploads use `files: ./coverage/cobertura.xml`
+generation still run on a hit. Coverage uses the LLVM engine through
+`scripts/generate_coverage.sh`, which removes the previous HTML/XML reports and
+checks fresh coverable-line data before announcing success. CI coverage tool
+installation and report generation remain non-blocking. Rust coverage uploads use `files: ./coverage/cobertura.xml`
 and pass `secrets.CODECOV_TOKEN` directly to Codecov. Upload errors fail the
 coverage job, except on Dependabot runs (`github.actor == 'dependabot[bot]'`),
 where unavailable Actions secrets can prevent authentication and upload errors

@@ -203,19 +203,19 @@ jobs:
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
         path: ~/.cargo/bin/cargo-tarpaulin
-        key: ${{ runner.os }}-${{ runner.arch }}-cargo-tarpaulin-0.35.4-v1
+        key: ${{ runner.os }}-${{ runner.arch }}-cargo-tarpaulin-0.39.0-v1
 
     - name: Install cargo-tarpaulin
       if: steps.cargo-tarpaulin-cache.outputs.cache-hit != 'true'
       # Keep the tool and its dependency tree pinned on a cache miss.
-      run: cargo install cargo-tarpaulin --locked --version 0.35.4
+      run: cargo install cargo-tarpaulin --locked --version 0.39.0
       continue-on-error: true
 
     # Generate fresh output even when the tool cache hits.
     - name: Generate test coverage
       run: |
         set -euo pipefail
-        cargo tarpaulin --out Xml --output-dir coverage
+        bash scripts/generate_coverage.sh coverage
       continue-on-error: true
       
     - name: Upload coverage to Codecov
