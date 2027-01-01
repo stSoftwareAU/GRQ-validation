@@ -10,10 +10,10 @@ Closes #970.
 
 ### Intent and Rationale
 
-- Tarpaulin 0.35.4 cannot parse this host's LLVM 23 profiles. Updating the tool
-  succeeds with the existing Rust 1.99.1 compiler, avoiding a separate toolchain.
-- Selected non-yanked 0.39.0, the newest release returned by crates.io, published
-  2026-12-20T19:17:49Z and outside the 24-hour minimum-age window.
+- Replace the incompatible parser while retaining Rust 1.99.1 and locked,
+  explicitly pinned installation. The selected tarpaulin 0.39.0 supports LLVM 23.
+- Registry metadata checked in this run records 0.39.0 as non-yanked, published
+  2026-12-20T19:17:49Z, outside the 24-hour minimum-age window.
 
 ### Essential Design Decisions
 
@@ -29,46 +29,42 @@ Closes #970.
 
 ### Undiscoverable Facts
 
-- Intent revalidation: review — reviewed main@2a5391b15351 — since 2026-12-28T08:50:05Z (issue opened) — 1 overlapping, 0 cited by an owner, 0 delivered by this issue
-- Classification: **actionable**. Read commit `3d7a7d08cfa8` and PR #971: locking
-  was delivered, while this parser failure was explicitly left unresolved.
-  `INTENT.md` is absent locally and its GitHub contents API returned 404.
-- The container's original Cargo home prioritised an unconfigured rustup
-  `cargo-fmt` shim. The first full-gate attempt stopped there. The successful
-  retry used a temporary Cargo home linked to the existing registry cache and
-  the installed native Rust tools. Subsequently registered those installed tools
-  with rustup; normal Cargo fmt/clippy version checks now resolve correctly.
-  Repository configuration was unchanged.
+- Intent revalidation: review — reviewed main@b0bc97b84e96 — since 2026-12-28T08:50:05Z (issue opened) — 1 overlapping, 0 cited by an owner, 0 delivered by this issue
+- Classification: **actionable**. Re-read commit `3d7a7d08cfa8` and merged PR
+  #971 through GitHub: locking was delivered, while this parser failure was
+  explicitly left unresolved. Current main's quality.sh history still returns
+  that single overlapping commit. Preserve its locking guarantees. `INTENT.md`
+  is absent locally and its current-main contents API returned 404.
+- Cargo's formatter and Clippy resolved to unconfigured rustup shims in the
+  original Cargo home. Validation used a temporary Cargo home linked to the
+  existing registry cache, with the installed native tools on PATH. Native
+  formatter/Clippy version checks passed before the single full-gate run;
+  repository and rustup configuration were unchanged.
 
 ## Evidence
 
 CLI/workflow change; no visual surface changed. Issue provenance:
-#970: Pinned tarpaulin 0.35.4 fails to parse coverage from Rust 1.99.1.
+Issue #970: Pinned tarpaulin 0.35.4 fails to parse coverage from Rust 1.99.1.
 
+- In this run, `cargo install cargo-tarpaulin --locked --version 0.39.0`
+  succeeded in an isolated Cargo home. Cargo warned that its locked transitive
+  `pin-project-lite 0.2.18` is yanked; installation remained locked.
 - On Linux `aarch64`, Rust `1.99.1 (58cf8f9c3 2026-10-13)`, LLVM `23.1.1`,
-  installed tarpaulin 0.35.4 with `--locked` in an isolated installation root.
-  `cargo tarpaulin --locked --out Html --output-dir <isolated-directory>`
-  exited **1** after tests, with the reported diagnostics:
-
-  ```text
-  consistency check for reading counts failed
-  parser failure: Nom(Satisfy)
-  Error: "parser failure: Nom(Satisfy)"
-  ```
-
-- Locked installation of 0.39.0 succeeded. On that same compiler and host,
-  `cargo tarpaulin --locked --engine llvm --out Html Xml --output-dir <isolated-directory>`
-  exited **0**. The shared generator and full gate also succeeded. Parsed final
-  HTML contains 12 source files and 1,190 coverable lines; XML contains 1,190
-  line records. Both report 938 covered lines (78.82%).
-- [Release metadata](https://crates.io/api/v1/crates/cargo-tarpaulin/0.39.0)
-  establishes eligibility. The upstream
+  `bash scripts/generate_coverage.sh .coverage` exited **0**, generating fresh
+  HTML and XML. Separate JSON/XML parsing confirmed 12 HTML source files,
+  1,190 coverable lines and 1,190 XML line records; both report 938 covered
+  lines (78.82%). The full gate regenerated both reports successfully too.
+- The registry's Cargo sparse-index record establishes release eligibility;
+  the crates.io HTTP metadata endpoint returned 403 in this run. The upstream
   [changelog](https://github.com/xd009642/tarpaulin/blob/0.39.0/CHANGELOG.md)
   records LLVM 23 support. Boundary fixtures mirror the observed diagnostics,
   direct `--version` output and report data from the
   [HTML](https://github.com/xd009642/tarpaulin/blob/0.39.0/src/report/html.rs) and
   [Cobertura](https://github.com/xd009642/tarpaulin/blob/0.39.0/src/report/cobertura.rs)
-  exporters; tests perform no compilation or downloads.
+  exporters, read through GitHub in this run; tests perform no compilation or
+  downloads. The parser-failure fixture uses the issue's exact
+  `consistency check for reading counts failed` and `parser failure: Nom(Satisfy)`
+  diagnostics; the original 0.35.4 binary failure was not rerun here.
 
 ```mermaid
 flowchart LR
@@ -95,22 +91,38 @@ flowchart LR
   executable missing-XML/data checks above. Bypassing the generator now fails
   the earlier generation-after-installation assertion. Cache isolation, exact
   restores, locked installs, job isolation and failure-policy assertions remain.
-- TDD: the revised tests against unchanged base scripts/workflow produced
-  **29 passed, 7 failed**. After implementation,
+- Regression evidence rerun against current main's unchanged production
+  scripts/workflow, keeping the head tests and fixtures: **29 passed, 7 failed**.
+  The failures expose the old pin, missing report generation and unreplaced
+  incompatible installation; this fixture run does not reproduce the real LLVM
+  parser internally. On the implemented branch,
   `deno test --allow-read --allow-write --allow-run=/bin/bash tests/quality_cargo_lock_test.ts tests/ci_workflow_test.ts`
   passed **36 tests**. The workflow validator's relevant corpus is `ci.yml`;
   supported layout variants and invalid configurations pass their expected
   acceptance/refusal assertions, with no observed false results. Markdown
   archives are outside this workflow validator's input scope.
-- Targeted `deno fmt --check`, `deno lint`, `deno check`, `bash -n`, ShellCheck
-  and `actionlint .github/workflows/ci.yml` passed. Shell additions use portable
-  Bash/POSIX grep constructs; fixture paths stay inside owned temporary roots.
-- Full `./quality.sh < /dev/null` passed after the container tooling correction:
-  Rust checks/tests, hermetic tests, coverage, release build and Deno checks;
-  Deno reported **1,678 passed (79 steps), 0 failed**. No gate was skipped.
+- Targeted `deno fmt --check`, `deno lint` and `deno check` on both affected
+  test files passed, as did `bash -n` and ShellCheck on both affected scripts,
+  `actionlint .github/workflows/ci.yml` and `git diff --check`. Shell additions
+  use portable Bash/POSIX grep constructs; fixture paths stay inside owned
+  temporary roots. The old-pin documentation sweep found only historical
+  archive records beyond the updated README and contributing instructions.
+- With no run-budget restriction file present and sufficient disk space,
+  `timeout 900 ./quality.sh < /dev/null` ran once using the isolated Cargo home
+  and native-tool PATH: **exit 0**. Rust checks/tests, hermetic tests, actual
+  coverage, release build and Deno checks passed; Deno reported **1,678 passed
+  (79 steps), 0 failed**. The log contains the generated-report success marker
+  and no `Coverage generation failed, continuing...` warning. The gate's
+  Markdown-lint subprocess skipped because its Deno run permission excludes
+  markdownlint; standalone configured Markdown validation is recorded below.
+- Standalone `markdownlint-cli2 README.md CONTRIBUTING.md docs/archive/pr-summaries/pr-summary-970.md`
+  passed under the repository configuration: **354 files, zero issues**. Its
+  first run identified the summary's bare issue-number line as MD018; changing
+  it to `Issue #970:` resolved the finding.
 
 ## Merge verification
 
-GitHub CI remains pending. Not checked: execution on GitHub's x86 runner or
-Codecov uploads; authentication/upload changes are outside this issue. No
-remaining local check failures.
+GitHub CI remains pending. Not performed: pushing or PR creation (completion
+phase), execution on GitHub's x86 runner, Codecov uploads, macOS runtime
+validation or rerunning the original 0.35.4 binary failure. Coverage generation
+passed locally; hosted-runner and upload behaviour remain unverified here.
