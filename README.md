@@ -1170,8 +1170,8 @@ their locked installs run only without an exact hit. Coverage and SBOM
 generation still run on a hit. Coverage uses the LLVM engine through
 `scripts/generate_coverage.sh`, which removes the previous HTML/XML reports and
 checks fresh coverable-line data before announcing success. CI coverage tool
-installation and report generation remain non-blocking. Rust coverage uploads use `files: ./coverage/cobertura.xml`
-and pass `secrets.CODECOV_TOKEN` directly to Codecov. Upload errors fail the
+installation and report generation remain non-blocking. Rust coverage uploads
+use `files: ./coverage/cobertura.xml` and pass `secrets.CODECOV_TOKEN` directly to Codecov. Upload errors fail the
 coverage job, except on Dependabot runs (`github.actor == 'dependabot[bot]'`),
 where unavailable Actions secrets can prevent authentication and upload errors
 remain non-blocking. Release builds and SBOM generation remain blocking. Cache

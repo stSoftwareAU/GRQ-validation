@@ -132,8 +132,9 @@ build, and the Deno format/lint/check/test steps:
 
 The quality gate honours the committed `Cargo.lock`: dependency-resolving Cargo
 commands use `--locked`, and a missing or different coverage tool is installed as
-`cargo install cargo-tarpaulin --locked --version 0.39.0`, matching CI's pin. Dependency
-upgrades happen separately through reviewed dependency-update pull requests.
+`cargo install cargo-tarpaulin --locked --version 0.39.0`, matching CI's pin.
+Dependency upgrades happen separately through reviewed dependency-update pull
+requests.
 Coverage generation failures produce a warning and remain non-blocking; tool
 installation and the other Cargo checks must succeed.
 
