@@ -19,6 +19,7 @@ import {
   stepIndexInvoking,
   triggerBranches,
   type Workflow,
+  type WorkflowStep,
   workflowSteps,
   workflowTriggers,
 } from "./workflow_assertions.ts";
@@ -556,11 +557,8 @@ function assertIndependentCoverage(doc: Workflow): void {
     "coverage checkout must not persist credentials",
   );
   assertBuildCache(doc, "coverage", "coverage");
-  assertToolCache(doc, "coverage", "cargo-tarpaulin", "0.35.4", "tarpaulin");
-  const generation = stepIndexInvoking(steps, "cargo", {
-    subcommand: "tarpaulin",
-    args: ["--out", "Xml", "--output-dir", "coverage"],
-  });
+  assertToolCache(doc, "coverage", "cargo-tarpaulin", "0.39.0", "tarpaulin");
+  const generation = coverageGenerationIndex(steps, "tarpaulin");
   const uploadIndex = steps.findIndex((s) =>
     s.uses?.startsWith("codecov/codecov-action@")
   );
@@ -605,6 +603,10 @@ Deno.test("coverage validator accepts YAML layouts and rejects serialisation or 
       .replace(
         "needs: [check-changes, test]",
         "needs:\n      - check-changes\n      - test",
+      )
+      .replaceAll(
+        "bash scripts/generate_coverage.sh coverage",
+        "bash \\\n          scripts/generate_coverage.sh coverage",
       )
       .replaceAll(
         "      run: cargo install",
@@ -673,13 +675,15 @@ Deno.test("coverage validator accepts YAML layouts and rejects serialisation or 
   }
   const withoutGeneration = structuredClone(wrapped);
   const generation = workflowSteps(withoutGeneration, "coverage").find((s) =>
-    invokesTool([s], "cargo", { subcommand: "tarpaulin" })
+    invokesTool([s], "bash", {
+      args: ["scripts/generate_coverage.sh", "coverage"],
+    })
   )!;
   generation.run = "cargo tarpaulin --out Html --output-dir coverage";
   assertThrows(
     () => assertIndependentCoverage(withoutGeneration),
     Error,
-    "upload follows XML coverage generation",
+    "cargo-tarpaulin: generation must follow installation",
   );
   const serial = structuredClone(wrapped);
   workflowSteps(serial, "test").push({ run: "cargo tarpaulin --out Xml" });
@@ -828,6 +832,17 @@ function assertBuildCache(doc: Workflow, job: string, profile: string): void {
   );
 }
 
+function coverageGenerationIndex(
+  steps: WorkflowStep[],
+  subcommand: string,
+): number {
+  return subcommand === "tarpaulin"
+    ? stepIndexInvoking(steps, "bash", {
+      args: ["scripts/generate_coverage.sh", "coverage"],
+    })
+    : stepIndexInvoking(steps, "cargo", { subcommand });
+}
+
 function assertToolCache(
   doc: Workflow,
   job: string,
@@ -838,25 +853,31 @@ function assertToolCache(
   const steps = workflowSteps(doc, job);
   const cacheIndex = steps.findIndex((step) =>
     step.uses?.startsWith("actions/cache@") &&
-    String(step.with?.path).trim() === `~/.cargo/bin/${tool}`
+    String(step.with?.path).trim().split(/\s+/).includes(`~/.cargo/bin/${tool}`)
   );
   assert(cacheIndex >= 0, `${tool}: binary cache missing`);
   const cache = steps[cacheIndex];
   assertEquals(
     cache.with?.key,
-    `\${{ runner.os }}-\${{ runner.arch }}-${tool}-${version}-v1`,
+    tool === "cargo-tarpaulin"
+      ? `\${{ runner.os }}-\${{ runner.arch }}-${tool}-${version}-\${{ hashFiles('scripts/coverage-tool/Cargo.lock', 'scripts/install_coverage_tool.sh') }}-v2`
+      : `\${{ runner.os }}-\${{ runner.arch }}-${tool}-${version}-v1`,
     `${tool}: cache key must pin the tool version and platform`,
   );
+  if (tool === "cargo-tarpaulin") {
+    assertEquals(
+      String(cache.with?.path).trim().split(/\s+/),
+      ["~/.cargo/bin/cargo-tarpaulin", "~/.cargo/bin/cargo-tarpaulin.lock"],
+      "cargo-tarpaulin: cache must retain the reviewed lock receipt",
+    );
+  }
   assertEquals(
     cache.with?.["restore-keys"],
     undefined,
     `${tool}: must not restore another tool version`,
   );
   assert(cache.id, `${tool}: cache output id required`);
-  const installIndex = stepIndexInvoking(steps, "cargo", {
-    subcommand: "install",
-    args: [tool],
-  });
+  const installIndex = toolInstallIndex(steps, tool);
   assert(
     installIndex > cacheIndex,
     `${tool}: install must follow cache restore`,
@@ -868,13 +889,17 @@ function assertToolCache(
     `${tool}: install only without an exact hit`,
   );
   assert(
-    invokesTool([install], "cargo", {
-      subcommand: "install",
-      args: [tool, "--locked", "--version", version],
-    }),
+    tool === "cargo-tarpaulin"
+      ? invokesTool([install], "bash", {
+        args: ["scripts/install_coverage_tool.sh"],
+      })
+      : invokesTool([install], "cargo", {
+        subcommand: "install",
+        args: [tool, "--locked", "--version", version],
+      }),
     `${tool}: retain locked pinned install`,
   );
-  const generationIndex = stepIndexInvoking(steps, "cargo", { subcommand });
+  const generationIndex = coverageGenerationIndex(steps, subcommand);
   assert(
     generationIndex > installIndex,
     `${tool}: generation must follow installation`,
@@ -892,6 +917,20 @@ function assertToolCache(
       `${tool}: preserve failure policy`,
     );
   }
+}
+
+function toolInstallIndex(steps: WorkflowStep[], tool: string): number {
+  return tool === "cargo-tarpaulin"
+    ? steps.findIndex((step) =>
+      invokesTool([step], "bash", {
+        args: ["scripts/install_coverage_tool.sh"],
+      }) ||
+      invokesTool([step], "cargo", { subcommand: "install", args: [tool] })
+    )
+    : stepIndexInvoking(steps, "cargo", {
+      subcommand: "install",
+      args: [tool],
+    });
 }
 
 Deno.test("CI caches isolate test, coverage and release output and hash build inputs", async () => {
@@ -916,7 +955,7 @@ Deno.test("CI caches isolate test, coverage and release output and hash build in
 
 for (
   const [job, tool, version, command] of [
-    ["coverage", "cargo-tarpaulin", "0.35.4", "tarpaulin"],
+    ["coverage", "cargo-tarpaulin", "0.39.0", "tarpaulin"],
     ["build", "cargo-cyclonedx", "0.5.9", "cyclonedx"],
   ]
 ) {
@@ -1006,17 +1045,32 @@ Deno.test("tool cache validator accepts YAML layouts and rejects broken cache co
     ).replaceAll(
       "      run: cargo install",
       "      run: |\n        cargo install",
+    ).replaceAll(
+      "      run: bash scripts/install_coverage_tool.sh",
+      "      run: |\n        bash \\\n          scripts/install_coverage_tool.sh",
     ),
   ) as Workflow;
   for (
     const [job, tool, version, command] of [
-      ["coverage", "cargo-tarpaulin", "0.35.4", "tarpaulin"],
+      ["coverage", "cargo-tarpaulin", "0.39.0", "tarpaulin"],
       ["build", "cargo-cyclonedx", "0.5.9", "cyclonedx"],
     ]
   ) {
     assertToolCache(wrapped, job, tool, version, command);
     const check = (invalid: Workflow) =>
       assertToolCache(invalid, job, tool, version, command);
+    if (tool === "cargo-tarpaulin") {
+      const missingReceipt = structuredClone(doc);
+      const cache = workflowSteps(missingReceipt, job).find((s) =>
+        s.id === `${tool}-cache`
+      )!;
+      cache.with!.path = "~/.cargo/bin/cargo-tarpaulin";
+      assertThrows(
+        () => check(missingReceipt),
+        Error,
+        "cache must retain the reviewed lock receipt",
+      );
+    }
     for (
       const [target, field, value, message] of [
         ["cache", "key", `\${{ runner.os }}-${tool}-old`, "cache key must pin"],
@@ -1065,9 +1119,9 @@ Deno.test("tool cache validator accepts YAML layouts and rejects broken cache co
       const step = target === "cache"
         ? steps.find((s) => s.id === `${tool}-cache`)!
         : steps[
-          stepIndexInvoking(steps, "cargo", {
-            subcommand: target === "install" ? "install" : command,
-          })
+          target === "install"
+            ? toolInstallIndex(steps, tool)
+            : coverageGenerationIndex(steps, command)
         ];
       const settings = target === "cache"
         ? step.with!

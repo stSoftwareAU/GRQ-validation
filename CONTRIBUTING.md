@@ -131,11 +131,25 @@ build, and the Deno format/lint/check/test steps:
 ```
 
 The quality gate honours the committed `Cargo.lock`: dependency-resolving Cargo
-commands use `--locked`, and a missing coverage tool is installed as
-`cargo install cargo-tarpaulin --locked --version 0.35.4`, matching CI. Dependency
-upgrades happen separately through reviewed dependency-update pull requests.
+commands use `--locked`. Local quality and CI run
+`bash scripts/install_coverage_tool.sh` to install pinned tarpaulin 0.39.0 from
+its checksum-verified source archive using `scripts/coverage-tool/Cargo.lock`.
+That reviewed lock replaces the published archive's yanked `pin-project-lite`
+0.2.18 with non-yanked 0.2.19; installation retains `--locked --version 0.39.0`.
+The installer needs `curl`, `tar` and `shasum`, available on the supported
+Linux/macOS hosts. It reuses a binary only when both its version and installed
+lock receipt match; CI caches both under a key hashing the lock and installer.
+Dependency upgrades happen separately through reviewed dependency-update pull
+requests.
 Coverage generation failures produce a warning and remain non-blocking; tool
 installation and the other Cargo checks must succeed.
+
+Local and CI coverage use `scripts/generate_coverage.sh` with the LLVM engine,
+compatible with Rust 1.99.1 / LLVM 23. The script removes the two previous
+reports before running locked coverage, then checks that fresh HTML and
+Cobertura XML contain coverable-line data before announcing success. Local
+reports are `.coverage/tarpaulin-report.html` and `.coverage/cobertura.xml`;
+CI writes the same filenames under `coverage/`.
 
 Keep running `./quality.sh` until it passes cleanly. On unattended machines,
 redirect stdin to avoid hangs: `./quality.sh < /dev/null`.

@@ -30,13 +30,11 @@ echo "🔒 Verifying the integration tests are hermetic..."
 ./scripts/check_hermetic_tests.sh
 
 echo "📊 Running tests with coverage..."
-# Install tarpaulin if not available
-if ! command -v cargo-tarpaulin &> /dev/null; then
-    echo "Installing cargo-tarpaulin..."
-    cargo install cargo-tarpaulin --locked --version 0.35.4
-fi
+# Use the LLVM 23-compatible parser and its reviewed dependency graph.
+export PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
+bash scripts/install_coverage_tool.sh
 
-cargo tarpaulin --locked --out Html --output-dir .coverage || {
+bash scripts/generate_coverage.sh .coverage || {
     echo "⚠️  Coverage generation failed, continuing..."
 }
 
@@ -56,6 +54,3 @@ echo "✅ Running Deno check..."
 deno check helpers/*.ts tests/*.ts
 
 echo "✅ Quality checks completed successfully!"
-if [ -d ".coverage" ]; then
-    echo "📈 Coverage report available in: .coverage/tarpaulin-report.html"
-fi 
