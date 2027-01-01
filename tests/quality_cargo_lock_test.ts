@@ -90,12 +90,11 @@ async function runQuality(
         "tar",
         "gzip",
         "cmp",
-        "cp",
       ]
     ) {
       await Deno.symlink(`/usr/bin/${tool}`, `${bin}/${tool}`);
     }
-    for (const tool of ["cat", "rm", "chmod", "mkdir"]) {
+    for (const tool of ["cat", "rm", "chmod", "mkdir", "cp"]) {
       await Deno.symlink(`/bin/${tool}`, `${bin}/${tool}`);
     }
     await Deno.symlink("/bin/bash", `${bin}/bash`);

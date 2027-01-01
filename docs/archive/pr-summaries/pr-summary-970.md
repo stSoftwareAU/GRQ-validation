@@ -117,11 +117,12 @@ flowchart LR
   asserts the installed version and locked dependency outcome through that
   installer. The first full gate exposed the obsolete assertion with
   `AssertionError: ci.yml must install cargo-tarpaulin`; the focused fix passed.
-- `deno test --allow-read --allow-write --allow-run=/bin/bash tests/quality_cargo_lock_test.ts tests/ci_workflow_test.ts tests/cargo_supply_chain_quarantine_test.ts < /dev/null`
+- Initial implementation validation, before the review portability fix:
+  `deno test --allow-read --allow-write --allow-run=/bin/bash tests/quality_cargo_lock_test.ts tests/ci_workflow_test.ts tests/cargo_supply_chain_quarantine_test.ts < /dev/null`
   passed **44 tests, zero failures**. Deno formatting, lint and type checks on
   these three files passed. Bash syntax and ShellCheck on the three affected
   scripts, `actionlint .github/workflows/ci.yml` and `git diff --check` passed.
-- After the corrected dependency lock and supply-chain test fix, with no budget
+- Initial implementation gate, after the corrected dependency lock and supply-chain test fix, with no budget
   restriction file present, `timeout 900 ./quality.sh < /dev/null` passed:
   **exit 0**, including Rust checks/tests, hermetic tests, actual coverage,
   release build and Deno formatting/lint/types. Deno reported **1,680 passed
@@ -129,7 +130,23 @@ flowchart LR
   marker without `Coverage generation failed, continuing...`.
   The gate's Markdown lint subprocess skipped because its Deno run permission
   excludes markdownlint.
-- Standalone `markdownlint-cli2 README.md CONTRIBUTING.md scripts/coverage-tool/README.md docs/archive/pr-summaries/pr-summary-970.md`
+- Review portability fix: the closed-PATH fixture links `cp` from `/bin`
+  alongside the existing basic tools. The fixture search found no other copies
+  requiring this correction. All existing assertions remain. On Linux,
+  `deno test --allow-read --allow-write --allow-run=/bin/bash tests/quality_cargo_lock_test.ts < /dev/null`
+  passed **8 tests, zero failures**; formatting, lint and type checks on that
+  file passed. Read CONTRIBUTING.md's quality-gate and coverage instructions;
+  the fixture correction requires no manual wording change. macOS execution
+  was not available in this Linux run, so no failing macOS run is claimed.
+- After the review portability fix, `timeout 1080 ./quality.sh < /dev/null`
+  passed with **exit 0**, including actual coverage report generation and
+  **1,680 Deno tests (79 steps), zero failures**. Its Markdown lint subprocess
+  again skipped because Deno's run permission excludes markdownlint.
+  Standalone Markdown lint found eight issues in worker-generated `.git/graft`
+  and `.git/worktrees` content; no repository configuration was changed.
+  `markdownlint-cli2 --no-globs docs/archive/pr-summaries/pr-summary-970.md`
+  passed for the edited summary.
+- Initial implementation standalone `markdownlint-cli2 README.md CONTRIBUTING.md scripts/coverage-tool/README.md docs/archive/pr-summaries/pr-summary-970.md`
   passed under the repository configuration: **355 files, zero issues**.
 - The old-pin and report-announcement documentation sweep found historical
   archive records and deliberate negative fixtures beyond the updated README
