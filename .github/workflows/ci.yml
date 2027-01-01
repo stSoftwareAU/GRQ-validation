@@ -202,13 +202,15 @@ jobs:
       # actions/cache@v6.1.0
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
-        path: ~/.cargo/bin/cargo-tarpaulin
-        key: ${{ runner.os }}-${{ runner.arch }}-cargo-tarpaulin-0.39.0-v1
+        path: |
+          ~/.cargo/bin/cargo-tarpaulin
+          ~/.cargo/bin/cargo-tarpaulin.lock
+        key: ${{ runner.os }}-${{ runner.arch }}-cargo-tarpaulin-0.39.0-${{ hashFiles('scripts/coverage-tool/Cargo.lock', 'scripts/install_coverage_tool.sh') }}-v2
 
     - name: Install cargo-tarpaulin
       if: steps.cargo-tarpaulin-cache.outputs.cache-hit != 'true'
-      # Keep the tool and its dependency tree pinned on a cache miss.
-      run: cargo install cargo-tarpaulin --locked --version 0.39.0
+      # Verify the source archive and install with the reviewed dependency lock.
+      run: bash scripts/install_coverage_tool.sh
       continue-on-error: true
 
     # Generate fresh output even when the tool cache hits.

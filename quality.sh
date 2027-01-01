@@ -30,11 +30,9 @@ echo "🔒 Verifying the integration tests are hermetic..."
 ./scripts/check_hermetic_tests.sh
 
 echo "📊 Running tests with coverage..."
-# Use the LLVM 23-compatible parser, including on hosts with an older install.
-if ! command -v cargo-tarpaulin &> /dev/null || [ "$(cargo-tarpaulin --version)" != "tarpaulin 0.39.0" ]; then
-    echo "Installing cargo-tarpaulin 0.39.0..."
-    cargo install cargo-tarpaulin --locked --version 0.39.0
-fi
+# Use the LLVM 23-compatible parser and its reviewed dependency graph.
+export PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
+bash scripts/install_coverage_tool.sh
 
 bash scripts/generate_coverage.sh .coverage || {
     echo "⚠️  Coverage generation failed, continuing..."

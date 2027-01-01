@@ -12,12 +12,57 @@ async function runQuality(
   reports = "valid",
   run?: string,
   installedVersion = "0.39.0",
+  receipt = "current",
 ) {
   const root = await Deno.makeTempDir({ prefix: "quality-cargo-" });
   try {
     const bin = `${root}/bin`;
     await Deno.mkdir(bin);
     await Deno.mkdir(`${root}/scripts`);
+    await Deno.mkdir(`${root}/scripts/coverage-tool`);
+    const toolLock = await Deno.readTextFile(
+      "scripts/coverage-tool/Cargo.lock",
+    );
+    await Deno.writeTextFile(
+      `${root}/scripts/coverage-tool/Cargo.lock`,
+      toolLock,
+    );
+    // Exercise real extraction and checksum verification with a tiny archive.
+    await Deno.mkdir(`${root}/source/cargo-tarpaulin-0.39.0`, {
+      recursive: true,
+    });
+    await Deno.writeTextFile(
+      `${root}/source/cargo-tarpaulin-0.39.0/Cargo.toml`,
+      '[package]\nname = "cargo-tarpaulin"\nversion = "0.39.0"\n',
+    );
+    await Deno.writeTextFile(
+      `${root}/source/cargo-tarpaulin-0.39.0/Cargo.lock`,
+      "published-tool-lock\n",
+    );
+    const archive = `${root}/source.crate`;
+    const packed = await new Deno.Command("/bin/bash", {
+      args: [
+        "-c",
+        'tar -czf "$1" -C "$2" cargo-tarpaulin-0.39.0',
+        "fixture",
+        archive,
+        `${root}/source`,
+      ],
+      stdin: "null",
+    }).output();
+    assertEquals(packed.code, 0);
+    const digest = new Uint8Array(
+      await crypto.subtle.digest("SHA-256", await Deno.readFile(archive)),
+    );
+    const checksum = Array.from(digest, (b) => b.toString(16).padStart(2, "0"))
+      .join("");
+    const installer = await Deno.readTextFile(
+      "scripts/install_coverage_tool.sh",
+    );
+    await Deno.writeTextFile(
+      `${root}/scripts/install_coverage_tool.sh`,
+      installer.replace(/'[a-f0-9]{64}'/, `'${checksum}'`),
+    );
     await Deno.mkdir(`${root}/tests`);
     await Deno.copyFile("quality.sh", `${root}/quality.sh`);
     await Deno.copyFile(
@@ -35,7 +80,18 @@ async function runQuality(
     }
     // A closed PATH prevents host Cargo, Deno or coverage tools being reached.
     for (
-      const tool of ["find", "dirname", "grep", "env", "mktemp"]
+      const tool of [
+        "find",
+        "dirname",
+        "grep",
+        "env",
+        "mktemp",
+        "shasum",
+        "tar",
+        "gzip",
+        "cmp",
+        "cp",
+      ]
     ) {
       await Deno.symlink(`/usr/bin/${tool}`, `${bin}/${tool}`);
     }
@@ -56,6 +112,15 @@ async function runQuality(
     // Healthy resolution retains the lock; stale manifests require a refresh.
     await Deno.writeTextFile(`${root}/registry-latest`, newerDependency);
     await writeTool(
+      "curl",
+      `
+[ "$FAIL_CARGO" != download ] || exit 22
+while [ "$1" != --output ]; do shift; done
+cp "$FIXTURE_ARCHIVE" "$2"
+if [ "$FAIL_CARGO" = checksum ]; then echo tampered >> "$2"; fi
+`,
+    );
+    await writeTool(
       "cargo",
       `
 stage="$1"
@@ -70,18 +135,25 @@ if [ "$stage" = "$FAIL_CARGO" ]; then
   exit 42
 fi
 locked=false
+force=false
 version=0.99.0
 previous=
+source_path=
 for arg in "$@"; do
   [ "$arg" != --locked ] || locked=true
+  [ "$arg" != --force ] || force=true
   [ "$previous" != --version ] || version="$arg"
+  [ "$previous" != --path ] || source_path="$arg"
   previous="$arg"
 done
 case "$1" in
   clean) rm -f artifacts/* ;;
   update) cat registry-latest > Cargo.lock ;;
   install)
-    [ "$2" = cargo-tarpaulin ] || exit 44
+    [ "$2" = cargo-tarpaulin ] && [ "$3" = --path ] || exit 44
+    cmp "$source_path/Cargo.lock" scripts/coverage-tool/Cargo.lock || exit 45
+    cat "$source_path/Cargo.lock" > artifacts/install-lock
+    if [ -x "$TOOL_ARTIFACT" ] && ! "$force"; then exit 0; fi
     dependency=1.1.0
     if "$locked"; then dependency=1.0.0; fi
     printf '#!/bin/bash\\nif [ "\${1:-}" = --version ]; then echo "tarpaulin %s"; else echo "cargo-tarpaulin %s (tool-dependency %s)"; fi\\n' \
@@ -167,6 +239,12 @@ else
 fi
 `,
       );
+      if (receipt !== "missing") {
+        await Deno.writeTextFile(
+          `${bin}/cargo-tarpaulin.lock`,
+          receipt === "current" ? toolLock : "superseded lock\n",
+        );
+      }
     }
     // Old reports are deliberately valid: existence alone must not pass.
     for (const dir of [".coverage", "coverage"]) {
@@ -186,7 +264,9 @@ fi
       clearEnv: true,
       env: {
         PATH: bin,
+        CARGO_HOME: root,
         TMPDIR: root,
+        FIXTURE_ARCHIVE: archive,
         TOOL_ARTIFACT: toolArtifact,
         FAIL_CARGO: fail,
         STALE_AT: staleAt,
@@ -208,6 +288,14 @@ fi
         new TextDecoder().decode(result.stderr),
       lockfile: await Deno.readTextFile(`${root}/Cargo.lock`),
       artifacts,
+      receipt: await Deno.readTextFile(`${bin}/cargo-tarpaulin.lock`).catch(
+        (error) => {
+          if (!(error instanceof Deno.errors.NotFound)) throw error;
+          return null;
+        },
+      ),
+      temporaryDirectories: (await Array.fromAsync(Deno.readDir(root)))
+        .filter((e) => e.name.startsWith("tmp.")).map((e) => e.name),
       reports: await Promise.all(
         ["tarpaulin-report.html", "cobertura.xml"].map(async (file) => {
           try {
@@ -245,6 +333,12 @@ Deno.test("quality.sh honours Cargo.lock with installed and missing coverage too
       assertEquals(result.artifacts[artifact], lockedDependency, artifact);
     }
     assertEquals(result.artifacts["tool-version"], pinnedTool);
+    assertEquals(
+      result.receipt,
+      await Deno.readTextFile("scripts/coverage-tool/Cargo.lock"),
+    );
+    assertEquals(result.temporaryDirectories, []);
+    assertEquals(result.artifacts["install-lock"] !== undefined, !installed);
     assertStringIncludes(result.output, "Hermetic integration tests verified.");
     assertStringIncludes(
       result.output,
@@ -398,4 +492,73 @@ Deno.test("quality.sh replaces an incompatible preinstalled coverage tool", asyn
   assertEquals(result.code, 0, result.output);
   assertEquals(result.artifacts["tool-version"], pinnedTool);
   assertStringIncludes(result.output, "Coverage reports generated:");
+});
+
+Deno.test("coverage installer replaces published and superseded 0.39.0 graphs", async () => {
+  const lock = await Deno.readTextFile("scripts/coverage-tool/Cargo.lock");
+  assertStringIncludes(lock, 'name = "pin-project-lite"\nversion = "0.2.19"');
+  for (const receipt of ["missing", "superseded"]) {
+    const result = await runQuality(
+      true,
+      "",
+      "",
+      "valid",
+      undefined,
+      "0.39.0",
+      receipt,
+    );
+    assertEquals(result.code, 0, result.output);
+    assertEquals(result.artifacts["install-lock"], lock);
+    assertEquals(result.receipt, lock);
+    assertEquals(result.temporaryDirectories, []);
+    assertStringIncludes(result.output, "Coverage reports generated:");
+  }
+  // A matching binary and receipt must avoid even attempting a download.
+  const cached = await runQuality(true, "download");
+  assertEquals(cached.code, 0, cached.output);
+  assertEquals(cached.artifacts["install-lock"], undefined);
+  const failedReplacement = await runQuality(
+    true,
+    "install",
+    "",
+    "valid",
+    undefined,
+    "0.39.0",
+    "superseded",
+  );
+  assertEquals(failedReplacement.code, 42, failedReplacement.output);
+  assertEquals(failedReplacement.receipt, null);
+  assertEquals(failedReplacement.temporaryDirectories, []);
+});
+
+Deno.test("local and CI install commands reject unverified or failed builds", async () => {
+  const { doc } = await loadWorkflow(".github/workflows/ci.yml");
+  const steps = workflowSteps(doc, "coverage");
+  const install = steps.find((s) => s.name === "Install cargo-tarpaulin");
+  assert(install?.run);
+  // CI keeps installation failure non-blocking at the job boundary; exercise
+  // the parsed install step independently from the later generation step.
+  for (const run of [undefined, install.run]) {
+    const success = await runQuality(false, "", "", "valid", run);
+    assertEquals(success.code, 0, success.output);
+    assertEquals(
+      success.receipt,
+      await Deno.readTextFile("scripts/coverage-tool/Cargo.lock"),
+    );
+    assertEquals(success.temporaryDirectories, []);
+    if (!run) {
+      assertStringIncludes(success.output, "Coverage reports generated:");
+    }
+    for (const fail of ["download", "checksum", "install"]) {
+      const result = await runQuality(false, fail, "", "valid", run);
+      assert(result.code !== 0, result.output);
+      assertEquals(result.receipt, null);
+      assertEquals(result.temporaryDirectories, []);
+      assertEquals(result.artifacts["tool-version"], undefined);
+      assert(!result.output.includes("Coverage reports generated:"));
+      if (fail !== "install") {
+        assertEquals(result.artifacts["install-lock"], undefined);
+      }
+    }
+  }
 });

@@ -1166,7 +1166,11 @@ include a hash of the runner's native CPU features, because `.cargo/config.toml`
 build inputs can save updated output under a new immutable key. Cargo still
 checks and builds the release binary on a hit. Separate OS/architecture/version
 keys cache the `cargo-tarpaulin` 0.39.0 and `cargo-cyclonedx` 0.5.9 binaries;
-their locked installs run only without an exact hit. Coverage and SBOM
+their locked installs run only without an exact hit. Tarpaulin's shared
+`scripts/install_coverage_tool.sh` verifies the source archive checksum and
+installs with the reviewed `scripts/coverage-tool/Cargo.lock`, replacing yanked
+`pin-project-lite` 0.2.18 with 0.2.19. Its binary and installed lock receipt share
+a cache key that hashes the installer and lockfile. Coverage and SBOM
 generation still run on a hit. Coverage uses the LLVM engine through
 `scripts/generate_coverage.sh`, which removes the previous HTML/XML reports and
 checks fresh coverable-line data before announcing success. CI coverage tool
