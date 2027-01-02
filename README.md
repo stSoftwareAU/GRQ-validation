@@ -1175,7 +1175,8 @@ generation still run on a hit. Coverage uses the LLVM engine through
 `scripts/generate_coverage.sh`, which removes the previous HTML/XML reports and
 checks fresh coverable-line data before announcing success. CI coverage tool
 installation and report generation remain non-blocking. Rust coverage uploads
-use `files: ./coverage/cobertura.xml` and pass `secrets.CODECOV_TOKEN` directly to Codecov. Upload errors fail the
+use `files: ./coverage/cobertura.xml` and pass `secrets.CODECOV_TOKEN` directly
+to Codecov with `slug: stSoftwareAU/GRQ-validation`. Upload errors fail the
 coverage job, except on Dependabot runs (`github.actor == 'dependabot[bot]'`),
 where unavailable Actions secrets can prevent authentication and upload errors
 remain non-blocking. Release builds and SBOM generation remain blocking. Cache
@@ -1196,6 +1197,41 @@ flowchart LR
     changes --> build[Build Release]
     test --> build
 ```
+
+### Codecov coverage uploads
+
+Both `ci.yml` (Rust Cobertura XML) and `deno-quality.yml` (Deno `coverage.lcov`)
+pass `secrets.CODECOV_TOKEN` with `slug: stSoftwareAU/GRQ-validation`. Deno
+upload errors fail its quality job; Rust retains the Dependabot exception
+described above. Parsed workflow tests check the explicit repository target
+and failure settings. These checks cannot establish a secret's ownership or
+prove that Codecov processed a report in the intended project.
+
+Credential setup requires authorised Codecov account access:
+
+1. In Codecov's `stSoftwareAU/GRQ-validation` repository configuration, obtain
+   its repository upload token. Repository tokens work for one repository;
+   setting a slug does not repair a token belonging to `stservice/stservice`.
+   An organisation global upload token is an alternative only after confirming
+   that it covers this repository and the account supports it with the pinned
+   action. The pinned action describes organisation-token slug support as
+   applicable to some Enterprise users. See [Codecov's token documentation](https://docs.codecov.com/docs/codecov-tokens)
+   and the [pinned action inputs](https://github.com/codecov/codecov-action/blob/84b928902c8a96b3233d9019a0c1384c2a593d32/action.yml).
+2. A repository administrator sets the verified value as the Actions secret
+   `CODECOV_TOKEN` (or an organisation administrator grants this repository
+   access to the supported organisation secret). From an authorised terminal,
+   `gh secret set CODECOV_TOKEN --repo stSoftwareAU/GRQ-validation` prompts for
+   the value without placing it in a command argument. Never print a token or
+   add it to the repository or CI logs.
+3. After both workflows run on the resulting revision, list its runs with
+   `gh run list --repo stSoftwareAU/GRQ-validation --commit <revision>`.
+   Inspect each upload job with
+   `gh run view <run-id> --repo stSoftwareAU/GRQ-validation --job <job-id> --log`.
+   Require each results URL to start with
+   `https://app.codecov.io/github/stSoftwareAU/GRQ-validation/commit/` and name
+   that revision. Open that Codecov commit and confirm that both the Rust and
+   Deno reports have processed there. Record the revision, run/job IDs, results
+   URLs and report evidence; an accepted or queued upload alone is insufficient.
 
 ### Workflows
 

@@ -226,6 +226,7 @@ jobs:
       with:
         files: ./coverage/cobertura.xml
         token: ${{ secrets.CODECOV_TOKEN }}
+        slug: stSoftwareAU/GRQ-validation
         flags: unittests
         name: codecov-umbrella
         fail_ci_if_error: true

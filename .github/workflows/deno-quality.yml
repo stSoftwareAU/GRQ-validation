@@ -70,4 +70,5 @@ jobs:
         with:
           files: coverage.lcov
           token: ${{ secrets.CODECOV_TOKEN }}
-          fail_ci_if_error: false
+          slug: stSoftwareAU/GRQ-validation
+          fail_ci_if_error: true
