@@ -18,7 +18,7 @@
   }
 
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js?v=1.1.161")
+    navigator.serviceWorker.register("./sw.js?v=1.1.162")
       .then((registration) => {
         console.log("SW registered: ", registration);
 
