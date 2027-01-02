@@ -26,32 +26,63 @@
     const ACTUAL_COLOUR = "rgba(102, 126, 234, 1)";
     const TARGET_COLOUR = "rgba(255, 193, 7, 1)";
 
-    // Fetch a same-origin text file, returning "" when it is missing or fails
-    // (e.g. a score date with no dividend file) so one absent file never breaks
-    // the whole view.
-    async function fetchText(url) {
+    const MAX_FILE_REQUESTS = 8;
+    const MAX_ATTEMPTS = 3;
+    let activeRequests = 0;
+    const waitingRequests = [];
+
+    // Keep a slot until the body is read, including retries and their short
+    // delays. Only a 404 means absent data; other failures must reach the UI.
+    async function fetchFile(url, format, missingValue) {
+        if (activeRequests < MAX_FILE_REQUESTS) {
+            activeRequests++;
+        } else {
+            await new Promise((resolve) => waitingRequests.push(resolve));
+        }
         try {
-            const response = await fetch(url, { cache: "no-store" });
-            if (!response.ok) {
-                return "";
+            for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+                try {
+                    const response = await fetch(url, { cache: "no-store" });
+                    if (!response.ok) {
+                        // Drain error bodies too: cancellation can register as
+                        // a failed browser request even for an optional 404.
+                        await response.text();
+                        if (response.status === 404) {
+                            return missingValue;
+                        }
+                        throw new Error("HTTP " + response.status);
+                    }
+                    return await response[format]();
+                } catch (error) {
+                    if (attempt === MAX_ATTEMPTS) {
+                        throw new Error(
+                            "Could not load " + url + " after " +
+                                MAX_ATTEMPTS + " attempts: " + error.message,
+                            { cause: error },
+                        );
+                    }
+                    await new Promise((resolve) =>
+                        setTimeout(resolve, attempt * 100)
+                    );
+                }
             }
-            return await response.text();
-        } catch (_err) {
-            return "";
+        } finally {
+            const next = waitingRequests.shift();
+            if (next) {
+                next(); // Transfer the occupied slot to the next file.
+            } else {
+                activeRequests--;
+            }
         }
     }
 
-    // Fetch and parse a same-origin JSON file, returning null on any failure.
-    async function fetchJson(url) {
-        try {
-            const response = await fetch(url, { cache: "no-store" });
-            if (!response.ok) {
-                return null;
-            }
-            return await response.json();
-        } catch (_err) {
-            return null;
-        }
+    // Older dates may lack optional sidecars; a 404 stays an empty input.
+    function fetchText(url) {
+        return fetchFile(url, "text", "");
+    }
+
+    function fetchJson(url) {
+        return fetchFile(url, "json", null);
     }
 
     class GRQTrendView {
@@ -62,6 +93,7 @@
             this.scoreDates = []; // matured score-date strings (for the overlay)
             this.marketIndices = null; // docs/market-indices.json contents
             this.chart = null;
+            this.dataLoaded = false;
 
             const settings = globalThis.GRQTrendSettings
                 ? GRQTrendSettings.readTrendSettings()
@@ -241,9 +273,10 @@
         }
 
         // Load the matured-prediction history: read the score index, keep only
-        // matured score dates, fetch each one's files in parallel and resolve
-        // them into the engine's prediction inputs.
+        // matured score dates, fetch files through the shared eight-slot queue
+        // and resolve them into the engine's prediction inputs in index order.
         async loadData() {
+            this.dataLoaded = false;
             const index = await fetchJson("scores/index.json");
             const scores = index && Array.isArray(index.scores)
                 ? index.scores
@@ -280,6 +313,7 @@
             this.scoreDates = matured.map((entry) => entry.date);
             this.marketIndices = await fetchJson("market-indices.json");
             this.rebuildSeries();
+            this.dataLoaded = true;
         }
 
         // Re-theme the live trend chart when the theme changes (issue #708).
@@ -383,6 +417,11 @@
         }
 
         render() {
+            // Controls may change during loading or after an error. Neither
+            // case may clear the error or draw a partial set of predictions.
+            if (!this.dataLoaded) {
+                return;
+            }
             const { datasets, bucketCount } = this.buildDatasets();
 
             this.hide(this.elements.loading);
@@ -493,6 +532,8 @@
         }
 
         showError(message) {
+            this.dataLoaded = false;
+            this.destroyChart();
             this.hide(this.elements.loading);
             this.hide(this.elements.empty);
             this.hide(this.elements.chartCard);

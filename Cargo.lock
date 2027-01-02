@@ -198,7 +198,7 @@ dependencies = [
 
 [[package]]
 name = "grq-validation"
-version = "0.1.80"
+version = "0.1.81"
 dependencies = [
  "anyhow",
  "clap",
