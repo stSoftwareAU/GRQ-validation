@@ -1334,7 +1334,7 @@ Because Dependabot's `cooldown` keyword is an in-preview, non-native age gate,
 the **Dependency Quarantine Gate** workflow (`bump-quarantine-gate.yml`) backs
 it with a deterministic, native check (`helpers/bump_quarantine_gate.ts`). On
 every pull request the gate computes which external crates and Actions changed
-against the base branch, fetches each one's upstream publish time (crates.io
+against the base branch, resolves supported upstream publish times (crates.io
 `created_at` / GitHub release `published_at`), and **fails closed** when a bump is
 younger than `VIBE_BUMP_QUARANTINE_HOURS` (default 24h) or its age cannot be
 verified. For an Action, evidence must be a published **immutable release**
@@ -1349,7 +1349,16 @@ GitHub-release lookup.
 Internal `stSoftwareAU/*` Actions bypass the gate and update
 immediately. Sourced Cargo crates, including those named `stsoftware*`, must
 clear the age check; workspace-local packages with no lockfile `source` remain
-outside upstream release checks. The Cargo and Actions ecosystems therefore
+outside upstream release checks. Cargo changes are detected by complete
+name/version/source identity, including a registry-to-git replacement or a
+changed git revision without a version change. Multiple versions or sources
+sharing a name are compared independently, regardless of lockfile order.
+Only the crates.io lockfile source
+`registry+https://github.com/rust-lang/crates.io-index` uses crates.io timestamps.
+Git and other registry sources receive a blocking `unknown` verdict without a
+crates.io lookup: an old release with the same name and version cannot establish
+the age of different source code. Waiting alone cannot clear an unsupported
+source. The Cargo and Actions ecosystems therefore
 have release-age checks alongside Deno's `--minimum-dependency-age=P1D` gate,
 without relying on the `cooldown` keyword alone.
 
@@ -1357,7 +1366,9 @@ without relying on the `cooldown` keyword alone.
 flowchart TD
     A[Dependency-bump PR] --> B{Action owned by stSoftwareAU?}
     B -- Yes --> P[Bypass: update now]
-    B -- No --> C[Fetch upstream publish time]
+    B -- No --> S{Action or recognised crates.io source?}
+    S -- No --> F[Fail closed: block merge]
+    S -- Yes --> C[Resolve upstream publish time]
     C --> D{Age &ge; 24h and verifiable?}
     D -- Yes --> P2[Pass: clears quarantine]
     D -- No --> F[Fail closed: block merge]
