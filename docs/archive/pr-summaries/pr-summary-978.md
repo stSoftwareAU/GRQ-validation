@@ -1,8 +1,9 @@
 ## Summary
 
 Added explicit `stSoftwareAU/GRQ-validation` Codecov targets to the Rust and
-Deno workflows and made Deno upload errors fail its quality job. Added parsed
-workflow regression checks and credential setup and verification instructions.
+Deno workflows and made Deno upload errors fail its quality job except on
+Dependabot runs. Added parsed workflow regression checks and credential setup
+and verification instructions.
 Credential ownership and hosted report processing remain unverified.
 
 Part of #978
@@ -25,7 +26,8 @@ Part of #978
   describes organisation-token slug support as applicable to some Enterprise users.
 - Preserved action pins, report paths, Rust's Dependabot exception, the shared
   coverage generator and installer, and the independent coverage job from
-  PRs #977 and #984. Deno upload failures are now blocking, including on bot runs.
+  PRs #977 and #984. Deno now uses the same Dependabot-only exception as Rust;
+  other actors still fail the job on upload errors.
 
 ### Undiscoverable Facts
 
@@ -69,7 +71,7 @@ Part of #978
 flowchart LR
     R[Rust XML] --> U[Token and explicit repository slug]
     D[Deno LCOV] --> U
-    U --> E[Upload errors surface in CI]
+    U --> E[Upload errors block CI except on Dependabot runs]
     E --> V[External verification of results URLs and processed reports]
 ```
 
@@ -126,31 +128,54 @@ flowchart LR
   action-name suffixes, block commands and uploads outside the selected job.
 - [x] `tests/deno_quality_workflow_test.ts::Deno coverage targets GRQ-validation and surfaces upload errors`
   checks the real workflow. `Deno Codecov validator rejects wrong targets and suppressed failures`
-  exercises valid controls, wrong/missing targets, report and token inputs,
-  suppressed action/job errors and missing uploads. Explicit `continue-on-error:
-  false` remains accepted. Existing Deno tests retain their assertions.
+  accepts the Dependabot-scoped exception and rejects missing, true, false,
+  unconditional, negated and other-actor settings. It retains wrong/missing
+  target, report, token, action-failure and missing-upload checks. The old
+  acceptance of explicit `continue-on-error: false` is intentionally replaced
+  with a rejection: upload errors must remain non-blocking for Dependabot.
+- [x] PR #987 review regression: with the updated validator and fixtures against
+  the unchanged reviewed workflow, the live-workflow test failed with
+  `only Dependabot upload errors may be non-blocking` (actual `undefined`);
+  the other 15 Deno workflow tests passed. Adding the exception made it pass.
+  This red run was against the reviewed PR head, not the base branch.
 - [x] Corpus run: `assertCodecovRepository` rejected both base workflows' missing
   slugs and accepted both head workflows. Two true base violations; zero observed
   false positives or false negatives. The fixture tables above also passed.
   Markdown archives are outside this parsed-workflow validator's input scope.
 - [x] `deno test --allow-read tests/ci_workflow_test.ts tests/deno_quality_workflow_test.ts tests/workflow_assertions_test.ts < /dev/null`:
-  **87 passed, zero failed**, including reruns on implementation commit `8ed4ed6`
-  and during this summary retry. Local tests do not prove remote token scope.
+  **87 passed, zero failed** after the PR #987 review fix. Local tests do not
+  prove remote token scope.
   All named test paths were checked with `git ls-files` from the repository root.
-- [x] Deno format check, lint and type checks on the three edited TypeScript
-  files passed. `actionlint .github/workflows/ci.yml .github/workflows/deno-quality.yml`
+- [x] Original implementation validation: Deno format check, lint and type
+  checks on the three edited TypeScript files passed.
+  `actionlint .github/workflows/ci.yml .github/workflows/deno-quality.yml`
   and `git diff --check` passed. Scoped Markdown lint on README and this summary
   passed (two files, zero issues).
-- [x] With no budget restriction file present,
+- [x] Original implementation validation (before the PR #987 review fix): with
+  no budget restriction file present,
   `timeout 900 ./quality.sh < /dev/null` passed with exit 0, including Rust
   checks/tests, hermetic integration checks, fresh coverage generation, release
   build and Deno checks. The Codecov credentials were not used by local validation.
+- [x] PR #987 review validation: Deno format, lint and type checks on
+  `tests/deno_quality_workflow_test.ts`, actionlint on both workflows and
+  `git diff --check` passed. `markdownlint-cli2 --no-globs README.md
+  docs/archive/pr-summaries/pr-summary-978.md` passed (two files, zero issues).
+  The default Markdown command also scanned worker-generated `.git/graft`
+  files and reported MD037 errors there; repository configuration was unchanged.
+- [x] PR #987 review validation: `timeout 1200 ./quality.sh < /dev/null`
+  passed with exit 0, including Rust tests, hermetic integration checks,
+  coverage generation, release build and Deno checks. No gate budget restriction
+  file was present when it started.
 - Documentation sweep read the README coverage/CI section and CONTRIBUTING's
-  coverage section. Remaining Codecov references in the archive describe earlier
+  coverage section. The PR #987 review fix also checked both upload validators
+  and workflow steps, searched Codecov/error-policy wording across source and
+  docs, and updated README’s Codecov coverage uploads section and this summary.
+  Remaining Codecov references in the archive describe earlier
   deliveries. The new shared assertion has both intended callers; no second
   copy of the repository-target rule was found. Security check: staged paths
   inspected; no new credential scope, dependencies or secret handling code.
-- Tooling limitation: Graft lookup returned no matches; `graft check` reported
+- Original implementation tooling limitation: Graft lookup returned no matches;
+  `graft check` reported
   `NO GRAPH`. Used direct file reads; repository quality validation passed.
 
 ## Deno regression avoided

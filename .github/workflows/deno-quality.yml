@@ -72,3 +72,5 @@ jobs:
           token: ${{ secrets.CODECOV_TOKEN }}
           slug: stSoftwareAU/GRQ-validation
           fail_ci_if_error: true
+        # Dependabot runs cannot read Actions secrets; tolerate their upload errors.
+        continue-on-error: ${{ github.actor == 'dependabot[bot]' }}

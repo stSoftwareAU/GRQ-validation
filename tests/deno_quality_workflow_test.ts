@@ -40,9 +40,9 @@ function assertDenoCoverageUpload(doc: Workflow): void {
       "Deno Codecov errors must fail the action",
     );
     assertEquals(
-      (upload as Record<string, unknown>)["continue-on-error"] ?? false,
-      false,
-      "Deno Codecov errors must fail the job",
+      (upload as Record<string, unknown>)["continue-on-error"],
+      "${{ github.actor == 'dependabot[bot]' }}",
+      "only Dependabot upload errors may be non-blocking",
     );
   }
 }
@@ -72,6 +72,7 @@ Deno.test("Deno Codecov validator rejects wrong targets and suppressed failures"
       - name: Publish Deno report
         uses: codecov/codecov-action@pin
         ${inputs}
+        continue-on-error: \${{ github.actor == 'dependabot[bot]' }}
       - name: codecov/codecov-action@pin
         run: |
           echo 'fail_ci_if_error: false'
@@ -79,11 +80,6 @@ Deno.test("Deno Codecov validator rejects wrong targets and suppressed failures"
         with: {slug: stservice/stservice, fail_ci_if_error: false}
 `) as Workflow;
     assertDenoCoverageUpload(control);
-    const explicitFailure = structuredClone(control);
-    (workflowSteps(explicitFailure, "quality")[0] as Record<string, unknown>)[
-      "continue-on-error"
-    ] = false;
-    assertDenoCoverageUpload(explicitFailure);
     for (
       const [field, value, message] of [
         ["slug", undefined, "slug must target"],
@@ -100,7 +96,16 @@ Deno.test("Deno Codecov validator rejects wrong targets and suppressed failures"
       workflowSteps(invalid, "quality")[0].with![field] = value;
       assertThrows(() => assertDenoCoverageUpload(invalid), Error, message);
     }
-    for (const value of [true, "${{ always() }}"]) {
+    for (
+      const value of [
+        undefined,
+        true,
+        false,
+        "${{ always() }}",
+        "${{ github.actor != 'dependabot[bot]' }}",
+        "${{ github.actor == 'other[bot]' }}",
+      ]
+    ) {
       const invalid = structuredClone(control);
       (workflowSteps(invalid, "quality")[0] as Record<string, unknown>)[
         "continue-on-error"
@@ -108,7 +113,7 @@ Deno.test("Deno Codecov validator rejects wrong targets and suppressed failures"
       assertThrows(
         () => assertDenoCoverageUpload(invalid),
         Error,
-        "errors must fail the job",
+        "only Dependabot upload errors may be non-blocking",
       );
     }
     const missing = structuredClone(control);

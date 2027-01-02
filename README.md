@@ -1202,9 +1202,10 @@ flowchart LR
 
 Both `ci.yml` (Rust Cobertura XML) and `deno-quality.yml` (Deno `coverage.lcov`)
 pass `secrets.CODECOV_TOKEN` with `slug: stSoftwareAU/GRQ-validation`. Deno
-upload errors fail its quality job; Rust retains the Dependabot exception
-described above. Parsed workflow tests check the explicit repository target
-and failure settings. These checks cannot establish a secret's ownership or
+and Rust upload errors fail their jobs, except on Dependabot runs
+(`github.actor == 'dependabot[bot]'`), where upload errors remain non-blocking
+because Actions secrets can be unavailable. Parsed workflow tests check the
+explicit repository target and failure settings. These checks cannot establish a secret's ownership or
 prove that Codecov processed a report in the intended project.
 
 Credential setup requires authorised Codecov account access:
