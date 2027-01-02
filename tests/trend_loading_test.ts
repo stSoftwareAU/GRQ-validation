@@ -17,6 +17,7 @@ import "../docs/star_filter_settings.js";
 import "../docs/trend.js";
 
 class Element extends EventTarget {
+  id = "";
   style = { display: "none" };
   textContent = "";
   value = "";
@@ -49,12 +50,11 @@ class Chart {
 interface View {
   today: Date;
   chart: Chart | null;
-  predictions: { date: string }[];
   init(): Promise<void>;
 }
 
 const g = globalThis as unknown as {
-  document?: unknown;
+  document?: { getElementById(id: string): Element | null };
   Chart?: unknown;
   localStorage?: unknown;
   GRQTrendView: new () => View;
@@ -115,11 +115,18 @@ async function withView(
   const saved = ["document", "Chart", "localStorage"].map((key) =>
     Object.getOwnPropertyDescriptor(globalThis, key)
   );
+  const createdElements: Element[] = [];
   Object.defineProperty(g, "document", {
     configurable: true,
     value: {
-      getElementById: (id: string) => elements[id] ?? null,
-      createElement: () => new Element(),
+      getElementById: (id: string) =>
+        elements[id] ?? createdElements.find((element) => element.id === id) ??
+          null,
+      createElement: () => {
+        const element = new Element();
+        createdElements.push(element);
+        return element;
+      },
       body: new Element(),
     },
   });
@@ -225,9 +232,27 @@ Deno.test("Trend load bounds file requests through body reads and preserves orde
     await view.init();
     assert(peak <= 8, `Expected at most eight file requests, got ${peak}`);
     assertEquals(active, 0);
-    assertEquals(view.predictions.map((p) => p.date), dates);
     assertAlmostEquals(chartValues(view)[0][0], 32);
     assertAlmostEquals(chartValues(view)[1][0], 40);
+    elements.groupingSelect.value = "day";
+    elements.groupingSelect.dispatchEvent(new Event("change"));
+    assert(view.chart);
+    assertEquals(
+      view.chart.data.datasets.map((dataset) => dataset.label),
+      ["Actual", "Target"],
+    );
+    for (const dataset of view.chart.data.datasets) {
+      assertEquals(
+        dataset.data.map((point) => point.x),
+        [new Date(2024, 9, 15), new Date(2024, 9, 16), new Date(2024, 9, 17)],
+      );
+    }
+    const values = chartValues(view);
+    assertEquals(values.map((series) => series.length), [3, 3]);
+    for (let i = 0; i < dates.length; i++) {
+      assertAlmostEquals(values[0][i], 12 + i * 20);
+      assertAlmostEquals(values[1][i], 20 + i * 20);
+    }
     assertEquals(elements.trendError.style.display, "none");
   });
 });
@@ -301,7 +326,8 @@ for (
       elements.starFilterSelect.value = "3";
       elements.starFilterSelect.dispatchEvent(new Event("change"));
       assertFailed(view, elements, url);
-      const overlay = elements.overlayControls.children[0].children[0];
+      const overlay = g.document!.getElementById("overlay-sp500");
+      assert(overlay);
       overlay.checked = true;
       overlay.dispatchEvent(new Event("change"));
       assertFailed(view, elements, url);
@@ -320,7 +346,8 @@ for (const url of ["scores/index.json", "market-indices.json"]) {
       assertAlmostEquals(chartValues(view)[0][0], 22);
       assertAlmostEquals(chartValues(view)[1][0], 30);
       assertEquals(elements.trendError.style.display, "none");
-      const overlay = elements.overlayControls.children[0].children[0];
+      const overlay = g.document!.getElementById("overlay-sp500");
+      assert(overlay);
       overlay.checked = true;
       overlay.dispatchEvent(new Event("change"));
       assertEquals(view.chart!.data.datasets[2].label, "SP500");
@@ -365,9 +392,9 @@ Deno.test("Trend controls cannot draw before the complete load succeeds", async 
       elements.groupingSelect.dispatchEvent(new Event("change"));
       elements.starFilterSelect.value = "3";
       elements.starFilterSelect.dispatchEvent(new Event("change"));
-      elements.overlayControls.children[0].children[0].dispatchEvent(
-        new Event("change"),
-      );
+      const overlay = g.document!.getElementById("overlay-sp500");
+      assert(overlay);
+      overlay.dispatchEvent(new Event("change"));
       assertEquals(view.chart, null);
       assertEquals(elements.trendChartCard.style.display, "none");
       assertEquals(elements.trendLoading.style.display, "");
@@ -399,7 +426,8 @@ Deno.test("Trend load accepts optional 404s without warning and controls still w
     assertAlmostEquals(actual[0], 10);
     assertAlmostEquals(actual[1], 30);
     assertEquals(actual.length, 2);
-    const overlay = elements.overlayControls.children[0].children[0];
+    const overlay = g.document!.getElementById("overlay-sp500");
+    assert(overlay);
     overlay.checked = true;
     overlay.dispatchEvent(new Event("change"));
     assertEquals(view.chart!.data.datasets[2].label, "SP500");

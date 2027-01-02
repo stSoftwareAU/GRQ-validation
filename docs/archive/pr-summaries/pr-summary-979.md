@@ -2,7 +2,7 @@
 
 Bound Trend file loading to eight requests and three total attempts per file,
 and withhold the chart with a visible file-specific error when loading fails.
-Optional 404s still render normally. Closes #979.
+Optional 404s still render normally. Part of #979.
 
 ## Spec
 
@@ -37,8 +37,13 @@ Optional 404s still render normally. Closes #979.
   with `net::ERR_TUNNEL_CONNECTION_FAILED`; curl returned HTTP 403. Exact pinned
   assets from npm archives were fulfilled locally, with all three SHA-384 hashes
   matching the page's existing SRI values. Service workers were blocked.
-- This executor explicitly prohibits delegation. No reviewer sub-agents ran;
-  no independent-review provenance or reviewer verdicts are claimed below.
+- Independent Spec and Standards reviewer sub-agents reviewed the candidate
+  diff against `origin/main` (base `d49d3a8a60abc1af49f000ddf98d2d7aa38dcc89`).
+  Spec inputs were the diff and #979's issue body; Standards inputs were the
+  diff and the shared `VibeCoder/CODING-STANDARDS.md` at
+  `1d4ff66dd798ab36a3669759ec99a9ad21df549c`. This repository has no
+  `CODING-STANDARDS.md`. Both reviews were static; neither reviewer ran tests
+  or independently observed the Chromium checks reported above.
 
 ## Evidence
 
@@ -59,11 +64,11 @@ Optional 404s still render normally. Closes #979.
 - Security: errors use the existing `textContent` sink. No new dependencies,
   credentials, privileged operations or external network access in unit tests.
 
-![Trend after a complete load](docs/evidence/issue-979-trend-loaded.png)
+![Trend after a complete load](../../evidence/issue-979-trend-loaded.png)
 
-![Persistent HTTP failure after changing controls](docs/evidence/issue-979-trend-error.png)
+![Persistent HTTP failure after changing controls](../../evidence/issue-979-trend-error.png)
 
-![Normal rendering with an optional 404](docs/evidence/issue-979-trend-optional-404.png)
+![Normal rendering with an optional 404](../../evidence/issue-979-trend-optional-404.png)
 
 ```mermaid
 flowchart LR
@@ -78,26 +83,66 @@ flowchart LR
 
 ## Acceptance Criteria
 
-These are executor assessments supported by observed tests and browser checks;
-independent reviewers were not dispatched under the no-delegation instruction.
+<!-- vibe-spec-review inputs="diff+issue-body" -->
 
-- **met** — Repeated loads of `trend.html` in Chromium give the same chart data,
-  with no failed requests. — evidence: six fresh loads described above and
-  `docs/evidence/issue-979-trend-loaded.png`.
+- **partial** — Repeated loads of `trend.html` in Chromium give the same chart
+  data, with no failed requests. — evidence: `docs/trend.js::fetchFile`,
+  `tests/trend_loading_test.ts::Trend load bounds file requests through body reads and preserves ordering`,
+  and the six Chromium loads reported above — reviewer: partial — reason: the
+  independent reviewer could inspect the concurrency, recovery and chart-data
+  assertions, but could not independently observe the reported browser runs
+  from the diff or its binary screenshot references.
 - **met** — A failed request that is not a 404 shows a visible message, covered
   by a test. — evidence: `tests/trend_loading_test.ts`, the six
-  `Trend load keeps error after controls change` cases and the persistent-503
-  Chromium check in `docs/evidence/issue-979-trend-error.png`.
+  `Trend load keeps error after controls change` cases, and
+  `docs/trend.js::fetchFile`, `showError` and `render` — reviewer: met — reason:
+  the reviewer statically verified visible file-specific errors after retries
+  and the chart remaining hidden after control changes; it did not run tests.
 - **met** — A missing optional file (404) still draws the chart with no message.
   — evidence: `tests/trend_loading_test.ts::Trend load accepts optional 404s without warning and controls still work`
-  and `docs/evidence/issue-979-trend-optional-404.png`.
+  and `docs/trend.js::fetchFile` — reviewer: met — reason: the reviewer
+  statically verified the optional-404 path and assertions on chart values,
+  chart visibility and hidden errors; it did not run tests or the browser check.
+
+The Spec reviewer found no functional changes outside the issue's scope and
+no specification mismatch in the supplied diff.
 
 ## Standards Review
 
-Independent review was not run because this executor explicitly prohibits
-delegation. Self-review checked shared retry ownership, body-read concurrency,
-ordered predictions, control-handler behaviour, optional 404 compatibility,
-text-only error output, documentation consistency and staged-path safety.
+<!-- vibe-standards-review inputs="diff+CODING-STANDARDS.md" -->
+
+- **violation** — Stale review provenance under PR Summary and Evidence —
+  evidence: this summary's Undiscoverable Facts, Acceptance Criteria, Standards
+  Review and Merge verification sections previously denied independent review —
+  reason: fixed in this diff.
+- **violation** — DOM hierarchy coupling under Choosing assertions — UI / PWA —
+  evidence: the overlay interactions in `tests/trend_loading_test.ts` used
+  `children[0].children[0]`; they now find the existing `overlay-sp500`
+  checkbox by ID — reason: fixed in this diff.
+- **violation** — Broken archived evidence links — evidence: this summary's
+  three screenshot links now use `../../evidence/` relative to the archived
+  summary — reason: fixed in this diff.
+- **violation** — Closure wording with a partial criterion under PR Summary
+  and Evidence — evidence: this summary now says `Part of #979` while the
+  independent Chromium-verification verdict remains partial — reason: fixed
+  in this diff.
+- **clean** — Observable behavior: real controller handlers and calculation,
+  settings and overlay modules; independently expected displayed dates and
+  values; visible loading, error and empty states after control changes.
+- **clean** — Error handling and ownership: `fetchFile` centralises concurrency,
+  retries, body consumption and optional-404 handling; exhausted failures retain
+  file/cause context; render/error guards withhold incomplete charts.
+- **clean** — Scope and complexity: no added dependencies, manifests,
+  speculative features or duplicate calculations; README and diagrams describe
+  the implemented loading policy and occupied retry slots.
+- **clean** — Final re-review: the Standards reviewer confirmed all four
+  reported breaches fixed and found no unresolved applicable standards breaches
+  in the corrected complete diff.
+- **clean** — Review scope/source: relevant general rules from the shared
+  `VibeCoder/CODING-STANDARDS.md`; VibeCoder-specific architecture, worker gates
+  and tool paths were not imposed. Review was limited to the diff and that
+  file, without test execution, browser or image inspection, repository-wide
+  searches or independent verification of reported execution results.
 
 ## Test Plan
 
@@ -117,16 +162,24 @@ text-only error output, documentation consistency and staged-path safety.
   tests/trend_predictions_test.ts tests/trend_series_test.ts
   tests/trend_settings_test.ts tests/trend_grouping_link_test.ts
   tests/trend_indices_deeplink_test.ts tests/star_filter_control_trend_test.ts
-  tests/index_overlay_test.ts` — **120 passed, 0 failed**. No existing tests or
-  assertions were edited or removed.
+  tests/index_overlay_test.ts < /dev/null` — **120 passed, 0 failed**, rerun
+  after the verifier fix. Base-branch tests remain unchanged. The new loader
+  test no longer inspects `view.predictions`: after selecting day grouping it
+  checks both displayed datasets' chronological dates, Actual values of
+  12/32/52% and Target values of 20/40/60%. Request-concurrency, body-read
+  recovery and monthly-value assertions remain in place. Overlay interactions
+  use the checkbox's stable `overlay-sp500` ID rather than child positions.
 - [x] `deno fmt --check`, `deno lint` and `deno check` on
   `tests/trend_loading_test.ts` passed. README Markdown lint and
   `git diff --check` passed. The documentation sweep covered Prediction Trend,
   the retired failure-to-empty comments, and loader parallelism wording. No
   second implementation of this loading policy was found.
-- [x] `timeout 1200 ./quality.sh < /dev/null` passed: Rust formatting, Clippy,
+- [x] Before this test-only verifier correction,
+  `timeout 1200 ./quality.sh < /dev/null` passed: Rust formatting, Clippy,
   type checks, tests, hermetic checks, coverage, release build and Deno checks.
-  The full Deno suite recorded **1700 passed (79 steps), 0 failed**.
+  The full Deno suite recorded **1700 passed (79 steps), 0 failed**. The worker
+  will rerun the full gate after this correction; the focused suite and
+  formatting, lint and type checks were rerun here.
 - [x] Chromium checks above ran against the checked-in dataset and final loader;
   screenshots are committed at their exact referenced paths. Temporary browser
   tooling used `deno run --no-config --no-lock` and did not alter `deno.lock`.
@@ -138,7 +191,9 @@ Node tooling or dependency manifest changes.
 
 ## Merge verification
 
-Hosted CI and independent review remain unverified. Live CDN access and service
-worker behaviour were not verified; the browser checks used SRI-matching assets
-and blocked service workers. Push and PR creation belong to the worker and were
-not assigned to this executor. Remaining implementation gaps: none.
+Hosted CI remains unverified. Independent static Spec and Standards reviews are
+recorded above; the Spec reviewer leaves independent Chromium verification
+partial. Live CDN access and service worker behaviour were not verified; the
+browser checks used SRI-matching assets and blocked service workers. Push and PR
+creation belong to the worker and were not assigned to this executor. Remaining
+implementation gaps: none identified.
