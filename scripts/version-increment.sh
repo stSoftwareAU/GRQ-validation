@@ -6,10 +6,10 @@
 #
 # Responsibilities:
 #   * Read / write the [package].version field of a Cargo.toml manifest.
-#   * Detect whether the current git branch has already diverged from its
-#     base ref on that version (so re-running CI does not produce duplicate
-#     bump commits and a human-authored bump is respected).
-#   * Perform a single idempotent patch-level bump on request.
+#   * Detect a branch version strictly greater than its base version, so
+#     re-running CI does not duplicate bumps and an ahead manual bump is kept.
+#   * Bump the base patch for equal or behind versions; when the base is
+#     unknown, bump the current patch.
 #
 # Callable from local shells, from the version-bump CI job
 # (.github/workflows/version-bump.yml) and from scripts/needs_rebuild.sh, which
@@ -24,9 +24,9 @@ Usage: version-increment.sh <mode> [--manifest PATH] [--base-ref REF] [--repo DI
 Modes (exactly one):
   --get-version       Print the current [package].version from the manifest.
   --bump-patch        Increment the patch component of [package].version.
-  --already-bumped    Exit 0 if branch version differs from base, else exit 1.
-  --run               End-to-end: skip if already bumped (or manually bumped),
-                      otherwise bump-patch. Prints a one-line status.
+  --already-bumped    Exit 0 if branch version is greater than base, else 1.
+  --run               Skip a greater branch version; otherwise increment the
+                      base patch (current patch if base unknown). Print status.
 
 Options:
   --manifest PATH     Cargo.toml to operate on (default: ./Cargo.toml).
@@ -165,6 +165,19 @@ bump_patch() {
   printf '%s.%s.%s%s\n' "$major" "$minor" "$((patch + 1))" "$suffix"
 }
 
+# Compare numeric major, minor and patch components, shared by both CI modes.
+version_is_greater() {
+  awk -v current="$1" -v base="$2" 'BEGIN {
+    split(current, current_parts, ".")
+    split(base, base_parts, ".")
+    for (i = 1; i <= 3; i++) {
+      if (current_parts[i] + 0 > base_parts[i] + 0) exit 0
+      if (current_parts[i] + 0 < base_parts[i] + 0) exit 1
+    }
+    exit 1
+  }'
+}
+
 # --- modes -----------------------------------------------------------------
 
 case "$MODE" in
@@ -191,7 +204,7 @@ case "$MODE" in
       # Base ref unreachable — treat as "not bumped" so CI stays conservative.
       exit 1
     fi
-    if [[ "$current" != "$base_version" ]]; then
+    if version_is_greater "$current" "$base_version"; then
       exit 0
     else
       exit 1
@@ -203,12 +216,12 @@ case "$MODE" in
     rel="$(manifest_rel_path "$REPO_DIR" "$MANIFEST")"
     base_version="$(extract_version_at_ref "$REPO_DIR" "$BASE_REF" "$rel")"
 
-    if [[ -n "$base_version" && "$current" != "$base_version" ]]; then
+    if [[ -n "$base_version" ]] && version_is_greater "$current" "$base_version"; then
       echo "skip: version already bumped on branch (base=${base_version}, branch=${current})"
       exit 0
     fi
 
-    next="$(bump_patch "$current")"
+    next="$(bump_patch "${base_version:-$current}")"
     write_version "$MANIFEST" "$next"
     echo "bumped: ${current} -> ${next}"
     ;;

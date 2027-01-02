@@ -628,9 +628,10 @@ all. An unreadable manifest is a fault, not a rebuild trigger: the run stops
 non-zero rather than silently reusing whatever is on disk.
 
 The version this compares against moves on every merged change: the Version Bump
-workflow increments `[package].version` (patch) on each pull request unless the
-branch already bumped it, and refreshes `Cargo.lock` to match
-(`scripts/version-increment.sh`). The earlier check diffed `HEAD~1..HEAD` for
+workflow keeps a branch version only when it is numerically greater than the
+base version; an equal or behind version becomes the base version plus one patch.
+With no reachable base, it increments the current patch. It refreshes `Cargo.lock`
+to match (`scripts/version-increment.sh`). The earlier check diffed `HEAD~1..HEAD` for
 changes under `src/`, so a pull landing several commits at once reused a stale
 binary whenever the newest commit happened to touch neither `src/` nor
 `Cargo.toml` — which is how a deployed scorer kept running a binary that
@@ -1322,16 +1323,18 @@ against a milestone branch name to keep this from regressing.
 
 The dashboard app version is the cache-busting key for the service worker
 (`docs/sw.js`), so a deployed change only reaches clients when that version
-changes. The version lives in four aligned locations — the `APP_VERSION`
-constant in `docs/sw.js`, the `./sw.js?v=` query in `docs/sw-register.js`, and
-the `app-version` meta and `sw-register.js?v=` script tag in `docs/index.html`.
+changes. The version stays aligned across `APP_VERSION` in `docs/sw.js`, the
+`./sw.js?v=` query in `docs/sw-register.js`, and the `app-version` meta and local
+script cache-busters in both `docs/index.html` and `docs/trend.html`.
 
 The **Version Bump** workflow keeps this automatic and reliable: on every pull
-request it runs `scripts/bump_version.ts`, which increments the patch component
-across all four locations, and the workflow commits the result back to the PR
-branch. The bump is idempotent — it compares the branch version against the base
-branch and skips when the branch has already been bumped — so re-runs do not
-ratchet the version. This replaced an unreliable local pre-commit hook that only
+request it runs `scripts/bump_version.ts`, and the workflow commits the result
+back to the PR branch. It compares numeric `major.minor.patch` components and
+skips only when the branch version is strictly greater than the base version.
+An equal or behind version becomes the base version plus one patch: for example,
+`1.1.153` against base `1.1.154` becomes `1.1.155`. With no base version, it
+increments the current patch. Re-runs against the same base keep the ahead
+version unchanged. This replaced an unreliable local pre-commit hook that only
 fired when a contributor had installed it.
 
 The workflow is split in two so that PR-head code never holds the org-level
@@ -1357,9 +1360,11 @@ that hook). To bump by hand, run
 ```mermaid
 flowchart LR
     A[Open / update PR] --> B[Version Bump workflow]
-    B --> C{Branch already<br/>bumped vs base?}
+    B --> C{Branch version numerically<br/>greater than base?}
     C -- yes --> D[No change]
-    C -- no --> E[bump_version.ts:<br/>patch + 1 in sw.js,<br/>sw-register.js, index.html]
+    C -- equal or behind --> E[bump_version.ts:<br/>base patch + 1 across<br/>the dashboard version files]
+    C -- no base --> J[Current patch + 1<br/>across the dashboard version files]
+    J --> F
     E --> F[Upload patch artefact<br/>from bump job]
     F --> P[push job: check patch<br/>files against BUMP_FILES]
     P --> Q[Commit + push<br/>to PR branch]
