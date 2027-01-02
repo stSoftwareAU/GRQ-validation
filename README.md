@@ -1130,13 +1130,25 @@ can be overlaid on/off; both choices are remembered across visits. Only
 **matured** predictions appear — a score date joins the trend once its full
 90-day window has elapsed.
 
+The loader allows at most **eight simultaneous file requests**, keeping each
+slot until its response body and any retries finish. Network, HTTP (other than
+404), body-read and JSON-parse failures receive up to **three total attempts**,
+with 100 ms then 200 ms retry delays. A **404** means an absent file, so missing
+optional dividend or analysis sidecars still allow normal rendering. Other
+failures show the unavailable file in the page's error message and withhold the
+chart; changing grouping, star filters or overlays cannot dismiss that error
+or draw an incomplete result. The score index and benchmark JSON use the same
+loading policy.
+
 The view never recomputes the actuals: it reuses the same shared kernels the
 dashboard does, so the two always agree.
 
 ```mermaid
 flowchart LR
     A[scores/index.json] -->|matured dates only| B[trend.js loader]
-    B -->|fetch tsv/csv/dividends/analysis| C[trend_predictions.js<br/>resolve per-stock figures + avgStars]
+    B --> Q[Eight file slots<br/>up to three attempts per file]
+    Q -->|tsv/csv/dividends/analysis loaded or 404| C[trend_predictions.js<br/>resolve per-stock figures + avgStars]
+    Q -->|failure after retries| X[Visible error<br/>chart withheld]
     C -->|reuse projection.js kernels| D[trend_series.js<br/>filter by min stars then<br/>Actual/Target series + buckets]
     D --> E[Chart.js line chart]
     F[market-indices.json] --> G[index_overlay.js<br/>benchmark datasets]
