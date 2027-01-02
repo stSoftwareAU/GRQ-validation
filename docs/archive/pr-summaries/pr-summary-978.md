@@ -62,8 +62,12 @@ Part of #978
   failure propagation. [Codecov's token documentation](https://docs.codecov.com/docs/codecov-tokens)
   distinguishes repository and global upload tokens. Neither source proves
   this account's token type or eligibility.
-- CI configuration change; no UI files changed. Shared target enforcement lives
-  in `tests/workflow_assertions.ts::assertCodecovRepository`, called by the Rust
+- The branch includes automatic app and package version increments in commit
+  `8446d0d`: `Cargo.toml`/`Cargo.lock`, dashboard version metadata and script
+  URLs in `docs/index.html` and `docs/trend.html`, service-worker registration
+  in `docs/sw-register.js`, and cache identity in `docs/sw.js`. Shared Codecov
+  target enforcement lives in
+  `tests/workflow_assertions.ts::assertCodecovRepository`, called by the Rust
   and Deno upload validators. README documents the outstanding account actions
   and exact `gh` commands for secret setup and run/job inspection.
 
@@ -166,6 +170,12 @@ flowchart LR
   passed with exit 0, including Rust tests, hermetic integration checks,
   coverage generation, release build and Deno checks. No gate budget restriction
   file was present when it started.
+- [x] Description correction validation: compared the complete PR diff with
+  automatic increment commit `8446d0d` and corrected the Evidence paragraph
+  above. The focused command
+  `deno test --allow-read tests/ci_workflow_test.ts tests/deno_quality_workflow_test.ts tests/workflow_assertions_test.ts tests/script_version_busting_test.ts tests/sw_precache_list_test.ts < /dev/null`
+  passed: **95 passed, zero failed**. `timeout 1200 ./quality.sh < /dev/null`
+  passed with exit 0 after the correction. `git diff --check` passed.
 - Documentation sweep read the README coverage/CI section and CONTRIBUTING's
   coverage section. The PR #987 review fix also checked both upload validators
   and workflow steps, searched Codecov/error-policy wording across source and
