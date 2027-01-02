@@ -43,6 +43,13 @@ Part of #978
 - No authenticated Codecov account access was available. The Codecov repository
   API request failed with `CONNECT tunnel failed, response 403`. Fetching the
   historical Deno job log also failed with `Forbidden`; its signed URL is omitted.
+- Retry access checks again returned zero repository Actions secrets and HTTP
+  403 for organisation secret metadata. No Codecov-related environment variable
+  was available, and the plugin directory search returned no Codecov integration.
+  These checks cannot identify the existing credential or provide a verified
+  replacement. Push and pull-request run queries for summary commit `331bac6`
+  and implementation commit `8ed4ed6` all returned no runs; there is no
+  subsequent upload log to inspect in this session.
 
 ## Evidence
 
@@ -68,21 +75,35 @@ flowchart LR
 
 ## Acceptance Criteria
 
-- **missing** — Confirm in Codecov which project the token belongs to. — reason:
+<!-- vibe-spec-review inputs="diff+issue-body" -->
+
+- **missing** — Confirm in Codecov which project the token belongs to. — reviewer: missing — reason:
   external: an authorised Codecov account administrator must verify the upload
   credential's project or organisation scope; this run lacks that account access.
-- **missing** — Then set `CODECOV_TOKEN` for this repository to the GRQ-validation
+- **partial** — Then set `CODECOV_TOKEN` for this repository to the GRQ-validation
   upload token, or use an organisation token together with the action's
   `slug: stSoftwareAU/GRQ-validation` input in both `deno-quality.yml` and `ci.yml`.
-  — reason: external: a repository or organisation administrator must install or
+  — evidence: `.github/workflows/ci.yml:229`, `.github/workflows/deno-quality.yml:73`
+  and parsed-workflow regression tests — reviewer: partial — reason:
+  external: a repository or organisation administrator must install or
   confirm the eligible credential using the README runbook. Both workflow slugs
   are delivered; credential verification and replacement are not.
 - **missing** — Check that the results URL in the next job log names
-  `stSoftwareAU/GRQ-validation`. — reason: external: after the completion phase
-  publishes this revision, both hosted jobs must run and an authorised Codecov
-  account must confirm their results URLs and processed Rust/Deno reports in the
-  intended project. A run-list query for implementation commit `8ed4ed6` returned
-  no runs. An accepted or queued upload alone does not satisfy this requirement.
+  `stSoftwareAU/GRQ-validation`. — reviewer: missing — reason: external: no
+  subsequent hosted upload log for this revision is available. After publication,
+  inspect the upload results URLs and record the revision and run/job IDs.
+  Confirming processed Rust/Deno reports is useful further validation.
+
+## Standards Review
+
+<!-- vibe-standards-review inputs="diff+CODING-STANDARDS.md" -->
+
+- **clean** — The Standards reviewer checked changed workflows, parsed-YAML
+  assertions, regression tests and documentation against CONTRIBUTING.md and
+  existing repository conventions. Action pins, secret references, permissions
+  and Rust's Dependabot exception are preserved. No CODING-STANDARDS.md exists
+  in this repository or its applicable parent directories. This review does not
+  establish Codecov credential ownership or hosted upload results.
 
 ## Test Plan
 
@@ -113,7 +134,8 @@ flowchart LR
   false positives or false negatives. The fixture tables above also passed.
   Markdown archives are outside this parsed-workflow validator's input scope.
 - [x] `deno test --allow-read tests/ci_workflow_test.ts tests/deno_quality_workflow_test.ts tests/workflow_assertions_test.ts < /dev/null`:
-  **87 passed, zero failed**, including a rerun on implementation commit `8ed4ed6`.
+  **87 passed, zero failed**, including reruns on implementation commit `8ed4ed6`
+  and during this summary retry. Local tests do not prove remote token scope.
   All named test paths were checked with `git ls-files` from the repository root.
 - [x] Deno format check, lint and type checks on the three edited TypeScript
   files passed. `actionlint .github/workflows/ci.yml .github/workflows/deno-quality.yml`
