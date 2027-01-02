@@ -12,6 +12,7 @@ import { parse as parseYaml } from "@std/yaml";
 import {
   assertActionsPinnedToSha,
   assertCacheRuntimeSupported,
+  assertCodecovRepository,
   assertJobEnvironment,
   branchFilterMatches,
   invokesTool,
@@ -699,6 +700,7 @@ function assertCoverageUpload(doc: Workflow): void {
     step.uses?.startsWith("codecov/codecov-action@")
   );
   assert(upload, "coverage must upload to Codecov");
+  assertCodecovRepository(doc, "coverage");
   assertEquals(
     upload.with?.files,
     "./coverage/cobertura.xml",
@@ -730,7 +732,7 @@ Deno.test("Codecov upload validator accepts YAML layouts and rejects broken uplo
       # A look-alike upload outside the coverage job is irrelevant.
       - name: Publish Rust report
         uses: codecov/codecov-action@pin
-        with: {files: ./coverage/cobertura.xml, token: "\${{ secrets.CODECOV_TOKEN }}", fail_ci_if_error: true}
+        with: {files: ./coverage/cobertura.xml, token: "\${{ secrets.CODECOV_TOKEN }}", slug: stSoftwareAU/GRQ-validation, fail_ci_if_error: true}
         continue-on-error: >-
           \${{ github.actor == 'dependabot[bot]' }}
   other:
@@ -742,6 +744,8 @@ Deno.test("Codecov upload validator accepts YAML layouts and rejects broken uplo
   assertCoverageUpload(control);
   for (
     const [field, value, message] of [
+      ["slug", undefined, "slug must target"],
+      ["slug", "stservice/stservice", "slug must target"],
       ["files", undefined, "files must select"],
       ["files", "wrong.xml", "files must select"],
       ["file", "./coverage/cobertura.xml", "file is unsupported"],
@@ -781,6 +785,75 @@ Deno.test("Codecov upload validator accepts YAML layouts and rejects broken uplo
     Error,
     "coverage must upload to Codecov",
   );
+});
+
+Deno.test("Codecov repository validator accepts equivalent YAML and ignores look-alikes", () => {
+  const fixture = (inputs: string) =>
+    parseYaml(`jobs:
+  coverage:
+    steps:
+      # Several comments and a display name must not hide the action.
+      # Its parsed inputs decide the upload destination.
+      - name: Publish coverage
+        uses: codecov/codecov-action@pin
+        ${inputs}
+      - uses: other/codecov-action@pin
+        with: {slug: stservice/stservice}
+      - uses: codecov/codecov-action-extra@pin
+        with: {slug: stservice/stservice}
+      - name: codecov/codecov-action@pin
+        run: |
+          echo 'slug: stservice/stservice'
+  other:
+    steps:
+      - uses: codecov/codecov-action@pin
+        with: {slug: stservice/stservice}
+`) as Workflow;
+  for (
+    const inputs of [
+      "with: {slug: stSoftwareAU/GRQ-validation}",
+      "with:\n          slug: stSoftwareAU/GRQ-validation",
+      "with:\n          slug: >-\n            stSoftwareAU/GRQ-validation",
+      "with:\n          slug: |-\n            stSoftwareAU/GRQ-validation",
+      "with: &target {slug: stSoftwareAU/GRQ-validation}",
+    ]
+  ) {
+    const control = fixture(inputs);
+    assertCodecovRepository(control, "coverage");
+    for (const slug of [undefined, "stservice/stservice", "", null]) {
+      const invalid = structuredClone(control);
+      workflowSteps(invalid, "coverage")[0].with!.slug = slug;
+      assertThrows(
+        () => assertCodecovRepository(invalid, "coverage"),
+        Error,
+        "coverage: Codecov slug must target stSoftwareAU/GRQ-validation",
+      );
+    }
+    const secondUpload = structuredClone(control);
+    secondUpload.jobs!.coverage.steps!.push({
+      uses: "codecov/codecov-action@another-pin",
+      with: { slug: "stservice/stservice" },
+    });
+    assertThrows(
+      () => assertCodecovRepository(secondUpload, "coverage"),
+      Error,
+      "coverage: Codecov slug must target stSoftwareAU/GRQ-validation",
+    );
+    const lookalikesOnly = structuredClone(control);
+    lookalikesOnly.jobs!.coverage.steps!.shift();
+    assertThrows(
+      () => assertCodecovRepository(lookalikesOnly, "coverage"),
+      Error,
+      "coverage must upload to Codecov",
+    );
+  }
+  for (const doc of [{}, { jobs: { coverage: {} } }] as Workflow[]) {
+    assertThrows(
+      () => assertCodecovRepository(doc, "coverage"),
+      Error,
+      "coverage must upload to Codecov",
+    );
+  }
 });
 
 // Cache contracts are checked on parsed steps, independent of YAML layout.
