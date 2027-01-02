@@ -82,7 +82,7 @@ merging. Land the fix straight to the default branch as an out-of-band update.
 4. Verify before merging:
 
    ```bash
-   deno test --allow-read --allow-write --allow-run=/bin/bash tests/*.ts
+   deno test --allow-read --allow-env --allow-write --allow-run=/bin/bash tests/*.ts
    ```
 
 ### Rust (Cargo) dependencies
@@ -163,7 +163,7 @@ explicit pin already written into the tree. To override:
 1. Pin the patched, vetted version directly in the `imports` map of
    `deno.json` (an explicit pin is honoured even when younger than the window).
 2. Refresh `deno.lock` so the safe version is locked, then re-run
-   `deno test --allow-read --allow-write --allow-run=/bin/bash tests/*.ts` before merging.
+   `deno test --allow-read --allow-env --allow-write --allow-run=/bin/bash tests/*.ts` before merging.
 
 **npm CI tools — no override.** `a11y.yml` and `markdown-lint.yml` install their
 tools with `--min-release-age=1`, so a pin younger than 24 hours fails the
