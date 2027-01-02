@@ -13,10 +13,11 @@
 // This script is the deterministic, native-Deno backstop. It mirrors the Deno
 // ecosystem's `--minimum-dependency-age=P1D` gate: on a dependency-bump PR it
 // computes which external Cargo crates and GitHub Actions changed, fetches
-// each one's upstream publish timestamp (verified immutable releases for
-// Actions), and *fails closed* when a bump is younger than VIBE_BUMP_QUARANTINE_HOURS (default 24h) or its age cannot be
+// recognised crates.io publish timestamps and verified immutable releases for
+// Actions, and *fails closed* when a bump is younger than VIBE_BUMP_QUARANTINE_HOURS (default 24h) or its age cannot be
 // verified. Internal stSoftwareAU/* Actions bypass the quarantine and update
-// immediately. Sourced Cargo crates have no name-based exemption.
+// immediately. Sourced Cargo crates have no name-based exemption; unsupported
+// Cargo sources have no verified release age and block without a lookup.
 //
 // The cooldown block in .github/dependabot.yml is retained as defence in
 // depth — this gate does not replace it, it backs it with a primitive that
@@ -30,15 +31,23 @@ import { parse as parseYaml } from "@std/yaml";
 
 export type Ecosystem = "cargo" | "github-actions";
 
-export interface Bump {
-  ecosystem: Ecosystem;
-  /** Crate name, or `owner/repo` for an Action. */
-  name: string;
-  /** New version, or the Action ref/SHA. */
-  version: string;
-  /** Upstream publish time (ISO-8601), or null when it could not be resolved. */
-  publishedAt: string | null;
-}
+export type Bump =
+  & {
+    /** Crate name, or `owner/repo` for an Action. */
+    name: string;
+    /** New version, or the Action ref/SHA. */
+    version: string;
+    /** Upstream publish time (ISO-8601), or null when it could not be resolved. */
+    publishedAt: string | null;
+  }
+  & (
+    | {
+      ecosystem: "cargo";
+      /** Cargo.lock source identity, including the revision for git packages. */
+      source: string;
+    }
+    | { ecosystem: "github-actions" }
+  );
 
 /** A blocking verdict ("quarantined"/"unknown") fails the gate. */
 export type Verdict = "ok" | "quarantined" | "internal" | "unknown";
@@ -51,6 +60,8 @@ export interface Evaluation {
 }
 
 const DEFAULT_QUARANTINE_HOURS = 24;
+const CRATES_IO_SOURCE =
+  "registry+https://github.com/rust-lang/crates.io-index";
 
 /**
  * Resolve the quarantine window in hours from the raw env value. Defaults to
@@ -174,13 +185,9 @@ export function parseCargoLockPackages(text: string): LockPackage[] {
   return packages;
 }
 
-/** Parse a Cargo.lock into a name -> version map. */
-export function parseCargoLock(text: string): Map<string, string> {
-  return new Map(parseCargoLockPackages(text).map((p) => [p.name, p.version]));
-}
-
 /**
- * Crates added or upgraded between two Cargo.lock revisions.
+ * New name/version/source identities between two Cargo.lock revisions,
+ * including source replacements and git revision changes at the same version.
  *
  * Packages with no `source` are workspace-local (this repo's own crate and any
  * path dependency), not upstream releases (Issue #822). Their versions are set
@@ -189,12 +196,20 @@ export function parseCargoLock(text: string): Map<string, string> {
  * sourced (registry/git) packages are real supply-chain surface.
  */
 export function diffCargoLock(oldText: string, newText: string): Bump[] {
-  const before = parseCargoLock(oldText);
+  const identity = ({ name, version, source }: LockPackage) =>
+    JSON.stringify([name, version, source]);
+  const before = new Set(parseCargoLockPackages(oldText).map(identity));
   const bumps: Bump[] = [];
   for (const { name, version, source } of parseCargoLockPackages(newText)) {
     if (source === null) continue;
-    if (before.get(name) !== version) {
-      bumps.push({ ecosystem: "cargo", name, version, publishedAt: null });
+    if (!before.has(identity({ name, version, source }))) {
+      bumps.push({
+        ecosystem: "cargo",
+        name,
+        version,
+        source,
+        publishedAt: null,
+      });
     }
   }
   return bumps;
@@ -442,12 +457,17 @@ export async function collectBumps(baseRef: string): Promise<Bump[]> {
   return bumps;
 }
 
-/** Attach upstream publish timestamps to a list of bumps. */
+/**
+ * Resolve recognised crates.io sources and Actions. Other Cargo sources keep
+ * an unknown age: a matching crates.io name/version is not release evidence.
+ */
 export async function resolvePublishTimes(bumps: Bump[]): Promise<Bump[]> {
   return await Promise.all(bumps.map(async (b) => {
     if (isInternal(b.ecosystem, b.name)) return b; // skip lookup; bypassed anyway
     const publishedAt = b.ecosystem === "cargo"
-      ? await fetchCratePublishedAt(b.name, b.version)
+      ? b.source === CRATES_IO_SOURCE
+        ? await fetchCratePublishedAt(b.name, b.version)
+        : null
       : await fetchActionPublishedAt(b.name, b.version);
     return { ...b, publishedAt };
   }));

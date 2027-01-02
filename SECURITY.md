@@ -100,6 +100,21 @@ merging. Land the fix straight to the default branch as an out-of-band update.
    cargo test --all-targets --all-features
    ```
 
+### Cargo release evidence
+
+The Dependency Quarantine Gate compares complete Cargo.lock name/version/source
+identities, so replacing a registry source with git or changing a git revision
+is checked even when the name and version stay the same. Existing identities
+are unchanged regardless of lockfile order or other packages sharing a name.
+Workspace-local packages without a `source` are excluded.
+
+Only `registry+https://github.com/rust-lang/crates.io-index` is recognised for
+crates.io `created_at` lookup. Other Cargo sources, including git and alternate
+registries, receive a blocking `unknown` verdict without querying crates.io:
+a same-name, same-version registry release is not age evidence for that code.
+Waiting does not resolve unsupported sources, and Cargo names grant no
+quarantine exemption.
+
 ### GitHub Action release evidence
 
 The Dependency Quarantine Gate accepts an external Action SHA only when a
@@ -109,8 +124,7 @@ never its `created_at` or the commit's author/committer dates. Mutable releases,
 moved or mismatched tags, malformed evidence and API errors cannot establish age
 and block the bump. Release-less Actions (including toolchain Actions without
 qualifying releases) also block: a SHA pin alone proves no release age. Internal
-`stSoftwareAU/*` Actions retain their exemption. Cargo continues to use crates.io
-`created_at`.
+`stSoftwareAU/*` Actions retain their exemption.
 
 ### Overriding the quarantine window
 
