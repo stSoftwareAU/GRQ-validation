@@ -219,6 +219,21 @@ export function workflowSteps(
   return Object.values(jobs).flatMap((job) => job.steps ?? []);
 }
 
+/** Require each Codecov action in a coverage job to name this repository. */
+export function assertCodecovRepository(doc: Workflow, jobName: string): void {
+  const uploads = workflowSteps(doc, jobName).filter((step) =>
+    step.uses?.startsWith("codecov/codecov-action@")
+  );
+  assert(uploads.length > 0, `${jobName} must upload to Codecov`);
+  for (const upload of uploads) {
+    assertEquals(
+      upload.with?.slug,
+      "stSoftwareAU/GRQ-validation",
+      `${jobName}: Codecov slug must target stSoftwareAU/GRQ-validation`,
+    );
+  }
+}
+
 /**
  * Split a shell script into individual command segments. Line continuations
  * (`\` at end-of-line) are joined first, then the script is split on newlines

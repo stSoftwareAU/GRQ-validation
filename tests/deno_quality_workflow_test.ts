@@ -10,15 +10,121 @@ import { assert, assertEquals, assertThrows } from "@std/assert";
 import { parse as parseYaml } from "@std/yaml";
 import {
   assertActionsPinnedToSha,
+  assertCodecovRepository,
   assertDenoDependencyCache,
   assertPullRequestRunsOnMilestone,
   commandSegments,
   invokesTool,
+  loadWorkflow,
   type Workflow,
   workflowSteps,
 } from "./workflow_assertions.ts";
 
 const WORKFLOW_PATH = ".github/workflows/deno-quality.yml";
+
+function assertDenoCoverageUpload(doc: Workflow): void {
+  assertCodecovRepository(doc, "quality");
+  const uploads = workflowSteps(doc, "quality").filter((step) =>
+    step.uses?.startsWith("codecov/codecov-action@")
+  );
+  for (const upload of uploads) {
+    assertEquals(upload.with?.files, "coverage.lcov", "must upload Deno lcov");
+    assertEquals(
+      upload.with?.token,
+      "${{ secrets.CODECOV_TOKEN }}",
+      "Deno Codecov token must reference the upload secret directly",
+    );
+    assertEquals(
+      upload.with?.fail_ci_if_error,
+      true,
+      "Deno Codecov errors must fail the action",
+    );
+    assertEquals(
+      (upload as Record<string, unknown>)["continue-on-error"],
+      "${{ github.actor == 'dependabot[bot]' }}",
+      "only Dependabot upload errors may be non-blocking",
+    );
+  }
+}
+
+Deno.test("Deno coverage targets GRQ-validation and surfaces upload errors", async () => {
+  const { doc } = await loadWorkflow(WORKFLOW_PATH);
+  assertDenoCoverageUpload(doc);
+});
+
+Deno.test("Deno Codecov validator rejects wrong targets and suppressed failures", () => {
+  for (
+    const inputs of [
+      'with: {files: coverage.lcov, token: "${{ secrets.CODECOV_TOKEN }}", slug: stSoftwareAU/GRQ-validation, fail_ci_if_error: true}',
+      `with:
+          files: coverage.lcov
+          token: >-
+            \${{ secrets.CODECOV_TOKEN }}
+          slug: stSoftwareAU/GRQ-validation
+          fail_ci_if_error: true`,
+    ]
+  ) {
+    const control = parseYaml(`jobs:
+  quality:
+    steps:
+      # The upload may be renamed and preceded by a comment block.
+      # Inputs are read from the parsed action, not nearby commands.
+      - name: Publish Deno report
+        uses: codecov/codecov-action@pin
+        ${inputs}
+        continue-on-error: \${{ github.actor == 'dependabot[bot]' }}
+      - name: codecov/codecov-action@pin
+        run: |
+          echo 'fail_ci_if_error: false'
+      - uses: other/codecov-action@pin
+        with: {slug: stservice/stservice, fail_ci_if_error: false}
+`) as Workflow;
+    assertDenoCoverageUpload(control);
+    for (
+      const [field, value, message] of [
+        ["slug", undefined, "slug must target"],
+        ["slug", "stservice/stservice", "slug must target"],
+        ["files", undefined, "must upload Deno lcov"],
+        ["files", "wrong.lcov", "must upload Deno lcov"],
+        ["token", undefined, "token must reference"],
+        ["token", "${{ secrets.OTHER_TOKEN }}", "token must reference"],
+        ["fail_ci_if_error", undefined, "errors must fail the action"],
+        ["fail_ci_if_error", false, "errors must fail the action"],
+      ] as const
+    ) {
+      const invalid = structuredClone(control);
+      workflowSteps(invalid, "quality")[0].with![field] = value;
+      assertThrows(() => assertDenoCoverageUpload(invalid), Error, message);
+    }
+    for (
+      const value of [
+        undefined,
+        true,
+        false,
+        "${{ always() }}",
+        "${{ github.actor != 'dependabot[bot]' }}",
+        "${{ github.actor == 'other[bot]' }}",
+      ]
+    ) {
+      const invalid = structuredClone(control);
+      (workflowSteps(invalid, "quality")[0] as Record<string, unknown>)[
+        "continue-on-error"
+      ] = value;
+      assertThrows(
+        () => assertDenoCoverageUpload(invalid),
+        Error,
+        "only Dependabot upload errors may be non-blocking",
+      );
+    }
+    const missing = structuredClone(control);
+    missing.jobs!.quality.steps!.shift();
+    assertThrows(
+      () => assertDenoCoverageUpload(missing),
+      Error,
+      "quality must upload to Codecov",
+    );
+  }
+});
 
 Deno.test("Deno Quality workflow file exists", async () => {
   const stat = await Deno.stat(WORKFLOW_PATH);
