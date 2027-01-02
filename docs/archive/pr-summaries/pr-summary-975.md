@@ -79,8 +79,9 @@ flowchart LR
 - [x] Added `Cargo pipeline blocks unsupported sources despite an old matching crates.io release`
   and `Cargo pipeline does not borrow crates.io age for a newly added git dependency`
   in the same file. Drive diff → resolution → evaluation → blocking violations,
-  with old registry success controls and no-request assertions for unsupported
-  sources, including `stsoftware-x` and look-alike source strings.
+  with old registry success controls and observable unknown-verdict,
+  null-timestamp and blocking-violation assertions for unsupported sources,
+  including `stsoftware-x` and look-alike source strings.
 - [x] Replaced the retired map-parser test with
   `parseCargoLockPackages extracts name/version/source identities`. Its full
   array assertion retains all three name/version pairs and the package count,
@@ -95,6 +96,11 @@ flowchart LR
 - [x] Green: `deno test --allow-read --allow-env tests/bump_quarantine_gate_test.ts tests/bump_quarantine_gate_workflow_test.ts tests/cargo_supply_chain_quarantine_test.ts tests/security_md_quarantine_override_test.ts`:
   **57 passed, 0 failed**. Existing Action, name-exemption, workspace exclusion,
   workflow invocation and emergency-override coverage remains green.
+- [x] Pre-PR verifier follow-up: removed both fetch invocation recorders and all
+  four recorder assertions from the new pipeline tests. Retained the old-release
+  HTTP fixtures and observable unsupported-source and supported-registry results.
+  Reran the above 57-test command with stdin from `/dev/null`: **57 passed,
+  0 failed**. Formatting, lint, type checking and summary Markdown lint passed.
 - [x] `deno fmt --check`, `deno lint` and `deno check` on the changed helper and
   test file passed. `git diff --check` passed. `markdownlint-cli2 README.md
   SECURITY.md docs/archive/pr-summaries/pr-summary-975.md` passed with no issues.
