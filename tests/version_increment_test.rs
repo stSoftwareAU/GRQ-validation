@@ -67,7 +67,12 @@ fn git(dir: &Path, args: &[&str]) {
 
 /// A temporary git repository whose single `main` commit holds the manifest.
 fn git_repo() -> (TempDir, PathBuf) {
+    git_repo_with_version("1.2.3")
+}
+
+fn git_repo_with_version(version: &str) -> (TempDir, PathBuf) {
     let (dir, manifest) = manifest_dir();
+    std::fs::write(&manifest, MANIFEST.replacen("1.2.3", version, 1)).expect("write manifest");
     let path = dir.path();
     git(path, &["init", "--initial-branch=main"]);
     git(path, &["config", "user.email", "test@example.com"]);
@@ -243,6 +248,19 @@ fn run_bumps_once_and_then_skips() {
 fn run_bumps_when_the_base_ref_is_unreachable() {
     let (dir, manifest) = git_repo();
 
+    let check = run(&[
+        "--already-bumped",
+        "--manifest",
+        manifest.to_str().unwrap(),
+        "--repo",
+        dir.path().to_str().unwrap(),
+        "--base-ref",
+        "origin/does-not-exist",
+    ]);
+    assert_eq!(check.status.code(), Some(1), "{}", combined(&check));
+    assert_eq!(combined(&check), "");
+    assert_eq!(version_in(&manifest), "1.2.3");
+
     let output = run(&[
         "--run",
         "--manifest",
@@ -299,4 +317,100 @@ fn the_repository_manifest_is_readable_by_default() {
 
     assert!(output.status.success(), "{}", combined(&output));
     assert_eq!(stdout(&output), env!("CARGO_PKG_VERSION"));
+}
+
+#[test]
+fn both_modes_order_branch_versions_against_the_base() {
+    for (current, base, expected) in [
+        ("0.1.74", "0.1.75", "0.1.76"),
+        ("0.1.75", "0.1.75", "0.1.76"),
+        ("0.1.76", "0.1.75", "0.1.76"),
+        ("1.1.153", "1.1.154", "1.1.155"),
+        ("1.2.9", "1.2.10", "1.2.11"),
+        ("1.2.10", "1.2.9", "1.2.10"),
+        ("1.9.99", "1.10.0", "1.10.1"),
+        ("1.10.0", "1.9.99", "1.10.0"),
+        ("2.99.99", "10.0.0", "10.0.1"),
+        ("10.0.0", "2.99.99", "10.0.0"),
+    ] {
+        let (dir, manifest) = git_repo_with_version(base);
+        let branch_contents = MANIFEST.replacen("1.2.3", current, 1);
+        std::fs::write(&manifest, &branch_contents).expect("write branch manifest");
+        let options = [
+            "--manifest",
+            manifest.to_str().unwrap(),
+            "--repo",
+            dir.path().to_str().unwrap(),
+            "--base-ref",
+            "main",
+        ];
+        let check_args = [&["--already-bumped"], options.as_slice()].concat();
+        let run_args = [&["--run"], options.as_slice()].concat();
+        let already_ahead = current == expected;
+
+        let check = run(&check_args);
+        assert_eq!(
+            check.status.code(),
+            Some(if already_ahead { 0 } else { 1 }),
+            "branch={current}, base={base}: {}",
+            combined(&check)
+        );
+        assert_eq!(combined(&check), "");
+        assert_eq!(std::fs::read_to_string(&manifest).unwrap(), branch_contents);
+
+        let first = run(&run_args);
+        assert_eq!(first.status.code(), Some(0), "{}", combined(&first));
+        let skip_message =
+            format!("skip: version already bumped on branch (base={base}, branch={expected})");
+        assert_eq!(
+            stdout(&first),
+            if already_ahead {
+                skip_message.clone()
+            } else {
+                format!("bumped: {current} -> {expected}")
+            }
+        );
+        assert_eq!(first.stderr, b"");
+        let expected_contents = MANIFEST.replacen("1.2.3", expected, 1);
+        assert_eq!(
+            std::fs::read_to_string(&manifest).unwrap(),
+            expected_contents
+        );
+
+        let second = run(&run_args);
+        assert_eq!(second.status.code(), Some(0), "{}", combined(&second));
+        assert_eq!(stdout(&second), skip_message);
+        assert_eq!(second.stderr, b"");
+        assert_eq!(
+            std::fs::read_to_string(&manifest).unwrap(),
+            expected_contents
+        );
+        let check_after = run(&check_args);
+        assert_eq!(
+            check_after.status.code(),
+            Some(0),
+            "{}",
+            combined(&check_after)
+        );
+        assert_eq!(combined(&check_after), "");
+    }
+}
+
+#[test]
+fn run_raises_a_behind_version_above_main() {
+    let (dir, manifest) = git_repo_with_version("0.1.75");
+    std::fs::write(&manifest, MANIFEST.replacen("1.2.3", "0.1.74", 1))
+        .expect("write branch manifest");
+    let output = run(&[
+        "--run",
+        "--manifest",
+        manifest.to_str().unwrap(),
+        "--repo",
+        dir.path().to_str().unwrap(),
+        "--base-ref",
+        "main",
+    ]);
+    assert_eq!(output.status.code(), Some(0), "{}", combined(&output));
+    assert_eq!(stdout(&output), "bumped: 0.1.74 -> 0.1.76");
+    assert_eq!(version_in(&manifest), "0.1.76");
 }

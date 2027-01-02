@@ -15,9 +15,9 @@
 //
 // The bump is idempotent relative to a base version: when `baseVersion` is
 // supplied (the version on the PR's base branch) and the working copy already
-// differs from it, the version has already been bumped on this branch and the
-// script makes no further change. That keeps a single PR from ratcheting the
-// version on every CI run.
+// exceeds it, the version has already been bumped on this branch and the
+// script makes no further change. Equal or behind versions bump the base patch.
+// That keeps a single PR from ratcheting the version on every CI run.
 
 import { join } from "@std/path";
 
@@ -43,14 +43,31 @@ const SW_REGISTER = "sw-register.js";
 const INDEX = "index.html";
 const TREND = "trend.html";
 
-/** Increment the patch component of a strict `major.minor.patch` version. */
-export function bumpPatch(version: string): string {
+/** Parse the numeric components of a strict `major.minor.patch` version. */
+function parseVersion(version: string): number[] {
   const parts = version.split(".");
   if (parts.length !== 3 || parts.some((p) => !/^\d+$/.test(p))) {
     throw new Error(`Invalid semantic version: "${version}"`);
   }
-  const [major, minor, patch] = parts.map(Number);
+  return parts.map(Number);
+}
+
+/** Increment the patch component of a strict `major.minor.patch` version. */
+export function bumpPatch(version: string): string {
+  const [major, minor, patch] = parseVersion(version);
   return `${major}.${minor}.${patch + 1}`;
+}
+
+/** Compare numeric major, minor and patch components in order. */
+function versionIsGreater(current: string, base: string): boolean {
+  const currentParts = parseVersion(current);
+  const baseParts = parseVersion(base);
+  for (let i = 0; i < currentParts.length; i++) {
+    if (currentParts[i] !== baseParts[i]) {
+      return currentParts[i] > baseParts[i];
+    }
+  }
+  return false;
 }
 
 /** Extract the APP_VERSION declared in docs/sw.js. */
@@ -100,10 +117,10 @@ export function updateIndex(text: string, newVersion: string): string {
  * Pure core of the bump: given the current file contents, return the rewritten
  * contents and a result describing the change.
  *
- * When `baseVersion` is provided and the current version already differs from
- * it, the branch is treated as already bumped: the files are returned
- * unchanged and `bumped` is false. This keeps a single PR from ratcheting the
- * version on every CI run.
+ * When `baseVersion` is provided, only a strictly greater current version is
+ * already bumped: the files are returned unchanged and `bumped` is false.
+ * Equal or behind versions increment the base patch; without a base, increment
+ * the current patch. Re-running against the same base then makes no change.
  */
 export function bumpVersionContents(
   files: VersionFiles,
@@ -111,11 +128,13 @@ export function bumpVersionContents(
 ): { result: BumpResult; files: VersionFiles } {
   const current = readAppVersion(files.sw);
 
-  if (baseVersion !== undefined && current !== baseVersion) {
+  if (
+    baseVersion !== undefined && versionIsGreater(current, baseVersion)
+  ) {
     return { result: { bumped: false, from: current, to: current }, files };
   }
 
-  const newVersion = bumpPatch(current);
+  const newVersion = bumpPatch(baseVersion ?? current);
   return {
     result: { bumped: true, from: current, to: newVersion },
     files: {
